@@ -1,0 +1,80 @@
+# 03 - 多子项目极简三域 `_sdlc/` 架构与 `_ref.md` 外部引用设计方案
+
+> **适用样本**：包含后端、管理台、双小程序、原生 App 及已冻结历史端的多子项目（Monorepo）仓库，以及源码在根目录（`path: "."`）的单体项目。
+
+---
+
+## 一、极致精简与防漏设计要点
+
+1. **只留三大核心目录（`scrum` / `design` / `deploy`）**：
+   - **`_sdlc/scrum/`**：支持**本地文件模式**（`scrum/README.md`、`backlog.md`、`sprint1.2.3.md`、`completed/`）与 **Outline 云端 MCP 模式**（远端维护同构 7 列 `迭代管理` 文档树，本地仅留 `_sdlc/scrum/_ref.md`，且支持后期 `/gzdc-sdlc-qaops-claude:gzdc-sdlc-migrate-outline` 一键迁移上云）；纯数字 `{x.y.z}` 版本号，严格执行 **Task-First 改码前先落任务**，归档前先迁出延期任务防丢失。
+   - **`_sdlc/design/`**：按子项目建 `design/<subproject>/`，维护 100% 兼容 **`file://` 本地离线双击直开** 的 `index.html` 静态原型；复杂流程直接做成 `flow-*.html`，与 `index.html` 对应功能入口**双向相对路径跳转**，零额外说明文档。
+   - **`_sdlc/deploy/`**：仅分 **`db/`（数据）** 和 **`infra/`（基础设施）** 两块：
+     - `db/<db_id>/`（无库项目设为 `none` 不建此目录）：`full/` + `delta/1.2.3/`，增量支持跨环境通用 `1.2.3_02_Seed.sql`（免去三环境重复复制）及分环境 `1.2.3_02_Seed_{env}.sql`；
+     - `infra/`：按共用 `dockerfiles/` + 各环境目录 `local/`、`dev/`、`prd/` 组织，生产环境按需启用 `full/` + `delta/1.2.3/` 双轨。
+2. **防双源漂移的 4 字段极简 `manifest.json`**：
+   - 详细项目画像以 `_sdlc/README.md` 为唯一事实源（单体项目 `path` 填 `"."`）；
+   - `_sdlc/manifest.json` 极简到只有 4 个给 Python Hook 用的字段：
+     ```json
+     {
+       "currentVersion": "1.7.3",
+       "activeSubprojects": ["server", "admin", "miniapp-recording", "miniapp-relationship", "app-relationship"],
+       "protectedFullPaths": [
+         "_sdlc/deploy/**/full/",
+         "my-server/db/full/",
+         "my-server/deploy/k8s/full/",
+         "my-admin/deploy/k8s/full/"
+       ],
+       "frozenPaths": ["legacy-app/", "legacy-mac/"]
+     }
+     ```
+3. **存量老项目双模接入（标准迁移 `migrate` vs `_ref.md` 原位引用）+ 全链路防绕过**：
+   - 接入已有项目时先只读盘点并询问用户：若确认**标准迁移（`migrate`）**，则将存量资产物理归口至 `_sdlc/` 标准三域目录并同步更新全仓脚本引用；若选择**原位引用（`external_ref`）**，则不搬动老文件，在对应 `_sdlc/` 模块节点只放一个 `_ref.md` 指针文件（禁建空 `full/delta` 子目录）；
+   - Hook 同时在**文件读取工具**（拦截偷读 `frozenPaths`）、**文件写入工具**（拦截改 `full/`、改 `frozenPaths`、在 `_ref.md` 目录双写，且首次空注释初始化 `full/` 自动免弹窗）和 **Shell 命令工具**（拦截通过重定向/`cp`/`mv`/`sed -i` 绕过写 `full/` 或触碰冻结子项目）三路把关。
+
+---
+
+## 二、标准目录结构对照
+
+### 1. 全新项目（Native 原生模式）
+
+```text
+<project-root>/
+└── _sdlc/
+    ├── README.md                              # 唯一详细事实源总指引
+    ├── manifest.json                          # 4 字段极简机器保护配置
+    ├── scrum/
+    │   ├── README.md                          # 迭代路线图总表
+    │   ├── backlog.md
+    │   ├── sprint0.1.0.md
+    │   └── completed/
+    ├── design/
+    │   └── web/
+    │       ├── index.html                     # file:// 离线直开静态原型 (链接 -> ./flow-*.html)
+    │       └── flow-checkout.html             # 流程图 HTML (链接 -> ← 返回 ./index.html)
+    └── deploy/
+        ├── db/main/
+        │   ├── full/                          # full_01_DDL.sql + full_02_Seed_local.sql
+        │   └── delta/0.1.0/                   # 0.1.0_01_DDL.sql / 0.1.0_02_Seed[.sql|_{env}.sql] / 03_Data
+        └── infra/
+            ├── dockerfiles/                   # server.Dockerfile, web.Dockerfile
+            ├── local/                         # docker-compose.yml
+            ├── dev/
+            └── prd/
+```
+
+### 2. 存量多子项目选择 `_ref.md` 原位引用时的结构（若选择 `migrate` 标准迁移，则直接收敛为上方第 1 种 Native 结构）
+
+```text
+my-monorepo/_sdlc/
+├── README.md                                  # 登记 5 个活跃端、2 个 inactive 冻结端及模块模式
+├── manifest.json                              # 登记外部 db/full、k8s/full 与 frozenPaths
+├── scrum/_ref.md                              # [Outline] -> 指向 Outline「<项目名> › 迭代管理」文档树（或选 [Native] 本地文件）
+├── design/
+│   ├── admin/_ref.md                          # [Ref] -> docs/admin/design/
+│   ├── miniapp-a/_ref.md                      # [Ref] -> docs/miniapp-a/design/
+│   └── miniapp-b/_ref.md                      # [Ref] -> docs/miniapp-b/design/
+└── deploy/
+    ├── db/main/_ref.md                        # [Ref] -> my-server/db/
+    └── infra/_ref.md                          # [Ref] -> 表格映射 server 与 admin 的 Dockerfile、compose(dev) 与 k8s(prd)
+```

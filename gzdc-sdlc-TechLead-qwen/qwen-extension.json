@@ -1,0 +1,55 @@
+{
+  "name": "gzdc-sdlc-techlead-qwen",
+  "version": "2.2.0",
+  "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: clarifies requirements with PO, authors _sdlc/design/ offline HTML prototypes, locks concrete 7-column Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-migrate-outline), dispatches via git pull/push, and executes post-release archive closure — strictly blocked from editing business source code.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sdlc-session-context",
+            "command": "python3 -B \"${extensionPath}/scripts/session-context.py\" --host qwen --role tech-lead",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-write",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role tech-lead --mode write",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-read",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role tech-lead --mode read",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "run_shell_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-dangerous-cmd",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role tech-lead",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

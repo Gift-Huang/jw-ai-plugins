@@ -1,0 +1,47 @@
+# 项目 SDLC 总指引 (`_sdlc/README.md`)
+
+> **唯一事实源**：涉及子项目边界、环境配置、数据库实例或 `_ref.md` 外部引用路径时，**必须先查阅本文件**（同目录下的 `manifest.json` 仅存 4 个供 Hook 读取的极简保护字段，变更版本或冻结路径时须同步更新）。严禁写入任何明文密码、私钥或真实 API Key。
+
+---
+
+## 1. 项目基础画像 (Project Profile)
+
+| 配置项 | 当前值 | 说明 |
+| :--- | :--- | :--- |
+| **项目名称** | `<PROJECT_NAME>` | 项目标识 |
+| **项目短码 (`projectCode`)** | `PRJ` | 3 字母大写短码，用于任务 ID（`PRJ-BL-0001` / `PRJ-S0.1.0-001`） |
+| **当前基准版本** | `0.1.0` | 版本号统一采用纯数字 `{x.y.z}`（十进制逢 9 进 1，如 `1.2.9` -> `1.3.0`） |
+| **环境列表** | `local` | 如 `local`, `dev`, `prd` |
+| **数据库实例** | `main` | 对应 `_sdlc/deploy/db/<db_id>/`（无数据库项目填 `none`） |
+
+---
+
+## 2. 子项目注册矩阵 (Subproject Registry)
+
+> 单体项目（源码直接在仓库根目录）注册一行 `path: "."` 即可。状态为 `inactive`（已冻结）的子项目，全局严禁读取、检索或修改（并将路径同步登记至 `manifest.json` 的 `frozenPaths`）。
+
+| 子项目 ID (`id`) | 源码目录 (`path`) | 端类型 (`type`) | 状态 (`status`) | 需 UI 原型 (`has_ui`) | 说明 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `server` | `server/` | `backend` | `active` | `false` | 后端服务 |
+| `web` | `web/` | `web` | `active` | `true` | 前端应用 |
+
+---
+
+## 3. 环境与部署总览 (Environments)
+
+| 环境名 | 访问地址 / 域名 | 部署形态 | 编排入口 |
+| :--- | :--- | :--- | :--- |
+| `local` | `http://localhost:...` | 本地启动 / Compose | `_sdlc/deploy/infra/local/` |
+
+---
+
+## 4. 三大模块托管模式 (`native` / `outline` / `external_ref`)
+
+> 采用 `outline` 或 `external_ref` 的节点内**仅放唯一一个 `_ref.md` 指针文件**，所有读写直接在远端 Outline（通过 MCP）或原物理路径执行，严禁在本地 `_sdlc/` 节点内双写实体文件或建空壳子目录。
+
+| 模块路径 | 托管模式 (`native` / `outline` / `external_ref`) | 实际物理路径 / 远端入口 |
+| :--- | :--- | :--- |
+| `_sdlc/scrum/` | `native` | `_sdlc/scrum/` |
+| `_sdlc/design/` | `native` | `_sdlc/design/` |
+| `_sdlc/deploy/db/main/` | `native` | `_sdlc/deploy/db/main/` |
+| `_sdlc/deploy/infra/` | `native` | `_sdlc/deploy/infra/` |

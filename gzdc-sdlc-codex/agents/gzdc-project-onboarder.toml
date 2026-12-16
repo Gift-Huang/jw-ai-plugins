@@ -32,7 +32,7 @@ developer_instructions = '''
 - `_sdlc/manifest.json`：写入 4 个极简字段（`currentVersion`、`activeSubprojects`、`protectedFullPaths`［含 `_sdlc/deploy/**/full/` 及所有 `external_ref` 保留在外部的 `.../full/` 路径］、`frozenPaths`［所有 `inactive` 子项目路径］）。
 
 ### 2. 初始化 Scrum 计划（公共步骤，按用户选定的本地或 Outline 模式）
-- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`、活跃 `sprint{x.y.z}.md`（纯数字版本号、固定 7 列、5 态图标枚举）与 `completed/`，并按需迁入旧本地计划；
+- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`、活跃 `sprint{x.y.z}.md`（纯数字版本号、固定 7 列、6 态图标枚举）与 `completed/`，并按需迁入旧本地计划；
 - **Outline 模式（`outline`）**：通过 `outline` MCP 在云端创建/复用 `迭代管理`、`Backlog`、`sprint{x.y.z}`、`completed`（正文不带 H1，`fullWidth: true`），本地仅留 `_sdlc/scrum/_ref.md`（严禁把 Token 写入 `_ref.md`）。
 
 ### 3. 存量资产（`design / db / infra`）落地分支

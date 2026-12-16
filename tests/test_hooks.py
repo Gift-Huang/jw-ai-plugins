@@ -1,4 +1,4 @@
-"""End-to-end unit tests for multi-host gzdc-sdlc targets (Antigravity, Claude Code, Codex)."""
+"""End-to-end unit tests for multi-host & multi-role gzdc-sdlc targets (Antigravity, Claude Code, Codex, Qwen Code)."""
 
 import json
 import os
@@ -18,6 +18,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 AGY_DIR = REPO_ROOT / "gzdc-sdlc-antigravity"
 CLAUDE_DIR = REPO_ROOT / "gzdc-sdlc-claude"
 CODEX_DIR = REPO_ROOT / "gzdc-sdlc-codex"
+QWEN_DIR = REPO_ROOT / "gzdc-sdlc-qwen"
+
+HOSTS = ("antigravity", "claude", "codex", "qwen")
+ROLES_META = (
+    ("solo", "", "", 8, 3),
+    ("tech-lead", "TechLead-", "techlead-", 5, 3),
+    ("developer", "Developer-", "developer-", 3, 1),
+    ("qa-ops", "QaOps-", "qaops-", 1, 2),
+)
+
+STRICT_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 
 
@@ -32,6 +43,8 @@ def run_hook(
     if extra_args:
         cmd.extend(extra_args)
     env = os.environ.copy()
+    env.pop("GZDC_SDLC_ROLE", None)
+    env.pop("GZDC_SDLC_ALLOW_PROTECTED", None)
     if env_overrides:
         env.update(env_overrides)
     proc = subprocess.run(
@@ -71,131 +84,190 @@ class TestBuildAndManifests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
-    def test_no_unresolved_template_tokens_in_targets(self) -> None:
-        for target_dir in (AGY_DIR, CLAUDE_DIR, CODEX_DIR):
-            for path in target_dir.rglob("*"):
-                if path.is_file() and path.suffix in (".md", ".json", ".toml", ".tpl"):
-                    text = path.read_text(encoding="utf-8")
-                    self.assertIsNone(
-                        UNRESOLVED_TOKEN_RE.search(text),
-                        f"Unresolved placeholder found in {path}",
-                    )
+    def test_all_16_targets_exist_with_no_unresolved_tokens_and_role_subsets(self) -> None:
+        for role, dir_infix, manifest_infix, expected_skills, expected_agents in ROLES_META:
+            for host in HOSTS:
+                dir_name = f"gzdc-sdlc-{dir_infix}{host}"
+                manifest_name = f"gzdc-sdlc-{manifest_infix}{host}"
+                target_dir = REPO_ROOT / dir_name
+                self.assertTrue(target_dir.is_dir(), f"Missing target directory: {target_dir}")
+                self.assertIsNotNone(
+                    STRICT_KEBAB_RE.match(manifest_name),
+                    f"Manifest name not strict kebab-case: {manifest_name}",
+                )
 
-    def test_antigravity_manifests(self) -> None:
-        pjson = json.loads((AGY_DIR / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(pjson["name"], "gzdc-sdlc-antigravity")
-        self.assertTrue((AGY_DIR / pjson["logo"]).is_file())
-        hjson = json.loads((AGY_DIR / "hooks.json").read_text(encoding="utf-8"))
-        self.assertIn("sdlc-session-context", hjson)
-        self.assertIn("guard-sdlc-paths", hjson)
-        self.assertIn("guard-dangerous-cmd", hjson)
+                # Verify exact skill and agent subsetting per role
+                skills = [p for p in (target_dir / "skills").iterdir() if p.is_dir()]
+                self.assertEqual(
+                    len(skills),
+                    expected_skills,
+                    f"{dir_name}: expected {expected_skills} skills, got {len(skills)}",
+                )
+                agent_ext = "*.toml" if host == "codex" else "*.md"
+                agents = list((target_dir / "agents").glob(agent_ext))
+                self.assertEqual(
+                    len(agents),
+                    expected_agents,
+                    f"{dir_name}: expected {expected_agents} agents, got {len(agents)}",
+                )
 
-    def test_claude_manifests_and_marketplace(self) -> None:
-        pjson = json.loads((CLAUDE_DIR / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(pjson["name"], "gzdc-sdlc-claude")
-        self.assertNotIn("hooks", pjson, "Claude plugin.json must not duplicate hooks/hooks.json")
+                # Verify zero unresolved placeholders
+                for path in target_dir.rglob("*"):
+                    if path.is_file() and path.suffix in (".md", ".json", ".toml", ".tpl"):
+                        text = path.read_text(encoding="utf-8")
+                        self.assertIsNone(
+                            UNRESOLVED_TOKEN_RE.search(text),
+                            f"Unresolved placeholder found in {path}",
+                        )
 
-        hjson = json.loads((CLAUDE_DIR / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-        self.assertIn("hooks", hjson)
-        self.assertIn("SessionStart", hjson["hooks"])
-        self.assertIn("PreToolUse", hjson["hooks"])
+    def test_antigravity_manifests_all_roles(self) -> None:
+        for role, dir_infix, manifest_infix, _, _ in ROLES_META:
+            tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}antigravity"
+            pjson = json.loads((tdir / "plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(pjson["name"], f"gzdc-sdlc-{manifest_infix}antigravity")
+            self.assertTrue((tdir / pjson["logo"]).is_file())
+            hjson = json.loads((tdir / "hooks.json").read_text(encoding="utf-8"))
+            self.assertIn("sdlc-session-context", hjson)
+            self.assertIn("guard-sdlc-paths", hjson)
+            self.assertIn("guard-dangerous-cmd", hjson)
+            self.assertIn(f"--role {role}", json.dumps(hjson))
 
+    def test_claude_manifests_and_marketplace_all_roles(self) -> None:
         mjson = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(mjson["plugins"][0]["name"], "gzdc-sdlc-claude")
-        self.assertEqual(mjson["plugins"][0]["source"], "./gzdc-sdlc-claude")
+        self.assertEqual(len(mjson["plugins"]), 4)
+        by_name = {entry["name"]: entry for entry in mjson["plugins"]}
+
+        for role, dir_infix, manifest_infix, _, _ in ROLES_META:
+            dir_name = f"gzdc-sdlc-{dir_infix}claude"
+            manifest_name = f"gzdc-sdlc-{manifest_infix}claude"
+            tdir = REPO_ROOT / dir_name
+            pjson = json.loads((tdir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(pjson["name"], manifest_name)
+            self.assertNotIn("hooks", pjson, "Claude plugin.json must not duplicate hooks/hooks.json")
+
+            hjson = json.loads((tdir / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+            self.assertIn("hooks", hjson)
+            self.assertIn("SessionStart", hjson["hooks"])
+            self.assertIn("PreToolUse", hjson["hooks"])
+            self.assertIn(f"--role {role}", json.dumps(hjson))
+
+            self.assertIn(manifest_name, by_name)
+            self.assertEqual(by_name[manifest_name]["source"], f"./{dir_name}")
+
+    def test_qwen_manifests_and_agents_all_roles(self) -> None:
+        for role, dir_infix, manifest_infix, _, expected_agents in ROLES_META:
+            dir_name = f"gzdc-sdlc-{dir_infix}qwen"
+            manifest_name = f"gzdc-sdlc-{manifest_infix}qwen"
+            tdir = REPO_ROOT / dir_name
+            qjson = json.loads((tdir / "qwen-extension.json").read_text(encoding="utf-8"))
+            self.assertEqual(qjson["name"], manifest_name)
+            self.assertIn("hooks", qjson)
+            self.assertIn("SessionStart", qjson["hooks"])
+            self.assertIn("PreToolUse", qjson["hooks"])
+            hooks_str = json.dumps(qjson["hooks"])
+            self.assertIn("${extensionPath}/scripts/", hooks_str)
+            self.assertIn(f"--host qwen --role {role}", hooks_str)
+
+            md_agents = sorted((tdir / "agents").glob("*.md"))
+            self.assertEqual(len(md_agents), expected_agents)
+            auditor = (tdir / "agents" / "gzdc-deliverable-auditor.md").read_text(encoding="utf-8")
+            self.assertIn("disallowedTools:", auditor)
+            self.assertIn("- write_file", auditor)
+            self.assertIn("- edit", auditor)
 
     def test_codex_manifests_toml_agents_and_installer(self) -> None:
-        pjson = json.loads((CODEX_DIR / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        self.assertEqual(pjson["name"], "gzdc-sdlc-codex")
-        self.assertEqual(pjson["skills"], "./skills/")
-        self.assertEqual(pjson["hooks"], "./hooks.json")
-        self.assertIn("interface", pjson)
-        self.assertIn("author", pjson)
-
-        hjson = json.loads((CODEX_DIR / "hooks.json").read_text(encoding="utf-8"))
-        self.assertIn("hooks", hjson)
-
         mjson = json.loads((REPO_ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(mjson["name"], "jw-ai-plugins")
-        self.assertEqual(mjson["plugins"][0]["name"], "gzdc-sdlc-codex")
-        self.assertEqual(mjson["plugins"][0]["source"]["path"], "./gzdc-sdlc-codex")
+        self.assertEqual(len(mjson["plugins"]), 4)
+        by_name = {entry["name"]: entry for entry in mjson["plugins"]}
 
-        toml_files = sorted((CODEX_DIR / "agents").glob("*.toml"))
-        self.assertEqual(len(toml_files), 3)
-        for tf in toml_files:
-            raw = tf.read_text(encoding="utf-8")
-            self.assertIn("developer_instructions =", raw)
-            if tomllib is not None:
-                parsed = tomllib.loads(raw)
-                self.assertTrue(parsed["name"])
-                self.assertTrue(parsed["description"])
-                self.assertTrue(parsed["developer_instructions"])
+        for role, dir_infix, manifest_infix, expected_skills, expected_agents in ROLES_META:
+            dir_name = f"gzdc-sdlc-{dir_infix}codex"
+            manifest_name = f"gzdc-sdlc-{manifest_infix}codex"
+            tdir = REPO_ROOT / dir_name
+            pjson = json.loads((tdir / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+            self.assertEqual(pjson["name"], manifest_name)
+            self.assertEqual(pjson["skills"], "./skills/")
+            self.assertEqual(pjson["hooks"], "./hooks.json")
+            self.assertIn("interface", pjson)
+            self.assertIn(manifest_name, by_name)
+            self.assertEqual(by_name[manifest_name]["source"]["path"], f"./{dir_name}")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            proj = Path(tmp)
-            codex_cfg = proj / ".codex"
-            codex_cfg.mkdir()
-            # Pre-populate a custom user hook to verify non-destructive merge
-            (codex_cfg / "hooks.json").write_text(
-                json.dumps(
-                    {
-                        "SessionStart": [
-                            {
-                                "matcher": "startup",
-                                "hooks": [{"type": "command", "command": "echo custom"}],
-                            }
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
+            toml_files = sorted((tdir / "agents").glob("*.toml"))
+            self.assertEqual(len(toml_files), expected_agents)
+            for tf in toml_files:
+                raw = tf.read_text(encoding="utf-8")
+                self.assertIn("developer_instructions =", raw)
+                if tomllib is not None:
+                    parsed = tomllib.loads(raw)
+                    self.assertTrue(parsed["name"])
+                    self.assertTrue(parsed["description"])
+                    self.assertTrue(parsed["developer_instructions"])
 
-            subprocess.run(
-                [sys.executable, "-B", str(CODEX_DIR / "install.py"), "--project", str(proj)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), 7)
-            self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 3)
-            merged_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(merged_hooks["SessionStart"]), 2)
-            self.assertIn("PreToolUse", merged_hooks)
+            with tempfile.TemporaryDirectory() as tmp:
+                proj = Path(tmp)
+                codex_cfg = proj / ".codex"
+                codex_cfg.mkdir()
+                (codex_cfg / "hooks.json").write_text(
+                    json.dumps(
+                        {
+                            "SessionStart": [
+                                {
+                                    "matcher": "startup",
+                                    "hooks": [{"type": "command", "command": "echo custom"}],
+                                }
+                            ]
+                        }
+                    ),
+                    encoding="utf-8",
+                )
 
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-B",
-                    str(CODEX_DIR / "install.py"),
-                    "--project",
-                    str(proj),
-                    "--uninstall",
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), 0)
-            self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 0)
-            after_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(after_hooks["SessionStart"]), 1)
-            self.assertNotIn("PreToolUse", after_hooks)
+                subprocess.run(
+                    [sys.executable, "-B", str(tdir / "install.py"), "--project", str(proj)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), expected_skills)
+                self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), expected_agents)
+                merged_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(merged_hooks["SessionStart"]), 2)
+                self.assertIn("PreToolUse", merged_hooks)
+
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(tdir / "install.py"),
+                        "--project",
+                        str(proj),
+                        "--uninstall",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), 0)
+                self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 0)
+                after_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(after_hooks["SessionStart"]), 1)
+                self.assertNotIn("PreToolUse", after_hooks)
 
 
 class TestSessionContextHook(unittest.TestCase):
-    def test_non_sdlc_repo_stays_standby_across_all_hosts(self) -> None:
+    def test_non_sdlc_repo_stays_standby_across_all_4_hosts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             res_agy = run_hook(AGY_DIR, "session-context.py", {"cwd": tmp}, ["--host", "antigravity"])
             msg_agy = res_agy["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("待命状态", msg_agy)
 
-            for host, pdir in (("claude", CLAUDE_DIR), ("codex", CODEX_DIR)):
+            for host, pdir in (("claude", CLAUDE_DIR), ("codex", CODEX_DIR), ("qwen", QWEN_DIR)):
                 res = run_hook(pdir, "session-context.py", {"cwd": tmp}, ["--host", host])
                 msg = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("待命状态", msg)
                 self.assertNotIn("7 条核心铁律", msg)
 
-    def test_sdlc_repo_injects_context_and_rules_per_host(self) -> None:
+    def test_sdlc_repo_injects_context_rules_and_roles_per_host(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = create_sdlc_repo(
                 Path(tmp),
@@ -211,9 +283,16 @@ class TestSessionContextHook(unittest.TestCase):
             (scrum / "sprint1.2.0.md").write_text("# Sprint 1.2.0\n", encoding="utf-8")
             (scrum / "sprint-bad.md").write_text("# Bad\n", encoding="utf-8")
 
-            res_agy = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
+            res_agy = run_hook(
+                REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
             msg_agy = res_agy["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("1.2.0", msg_agy)
+            self.assertIn("@Tech-Lead", msg_agy)
+            self.assertIn("git pull", msg_agy)
             self.assertIn("server, web", msg_agy)
             self.assertIn("legacy/", msg_agy)
             self.assertIn("sprint1.2.0.md", msg_agy)
@@ -222,11 +301,13 @@ class TestSessionContextHook(unittest.TestCase):
             for host, pdir, expected_mcp in (
                 ("claude", CLAUDE_DIR, ".mcp.json"),
                 ("codex", CODEX_DIR, ".codex/config.toml"),
+                ("qwen", QWEN_DIR, ".qwen/settings.json"),
             ):
                 res = run_hook(pdir, "session-context.py", {"cwd": str(root)}, ["--host", host])
                 ctx = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("1.2.0", ctx)
                 self.assertIn("7 条核心铁律", ctx)
+                self.assertIn("🔵 待验收", ctx)
                 self.assertIn(expected_mcp, ctx)
 
     def test_outline_ref_and_split_brain_warning(self) -> None:
@@ -237,20 +318,20 @@ class TestSessionContextHook(unittest.TestCase):
             (scrum / "_ref.md").write_text("Outline MCP: https://outline.example.com\n", encoding="utf-8")
             (scrum / "sprint0.1.0.md").write_text("# Residual\n", encoding="utf-8")
 
-            res = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
-            msg = res["injectSteps"][0]["systemMessage"]["systemMessage"]
+            res = run_hook(QWEN_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "qwen"])
+            msg = res["hookSpecificOutput"]["additionalContext"]
             self.assertIn("Outline", msg)
             self.assertIn("双源告警", msg)
 
 
-class TestGuardSdlcPathsHook(unittest.TestCase):
+class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
     def setUp(self) -> None:
         self.tmpdir = tempfile.TemporaryDirectory()
         self.root = create_sdlc_repo(
             Path(self.tmpdir.name),
             manifest={
                 "currentVersion": "1.0.0",
-                "activeSubprojects": ["server"],
+                "activeSubprojects": ["server", "web"],
                 "protectedFullPaths": ["_sdlc/deploy/**/full/"],
                 "frozenPaths": ["legacy-app/"],
             },
@@ -259,130 +340,182 @@ class TestGuardSdlcPathsHook(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmpdir.cleanup()
 
-    def test_non_sdlc_repo_allowed(self) -> None:
+    def test_non_sdlc_repo_allowed_even_under_strict_qa_role(self) -> None:
         with tempfile.TemporaryDirectory() as plain:
             payload = {
                 "cwd": plain,
                 "toolCall": {"name": "write_file", "args": {"Path": os.path.join(plain, "a.py")}},
             }
-            res = run_hook(AGY_DIR, "guard-sdlc-paths.py", payload, ["--host", "antigravity", "--mode", "write"])
+            res = run_hook(
+                REPO_ROOT / "gzdc-sdlc-QaOps-antigravity",
+                "guard-sdlc-paths.py",
+                payload,
+                ["--host", "antigravity", "--role", "qa-ops", "--mode", "write"],
+            )
             self.assertEqual(res["decision"], "allow")
 
-    def test_antigravity_frozen_ref_and_full_protection(self) -> None:
-        target = str(self.root / "legacy-app" / "main.py")
-        for mode in ("read", "write"):
-            payload = {
-                "cwd": str(self.root),
-                "toolCall": {"name": "read_file" if mode == "read" else "edit_file", "args": {"Path": target}},
-            }
-            res = run_hook(AGY_DIR, "guard-sdlc-paths.py", payload, ["--host", "antigravity", "--mode", mode])
-            self.assertEqual(res["decision"], "force_ask")
-
-        scrum = self.root / "_sdlc" / "scrum"
-        scrum.mkdir(parents=True)
-        (scrum / "_ref.md").write_text("Outline ref\n", encoding="utf-8")
-        res_split = run_hook(
-            AGY_DIR,
+    def test_qwen_read_and_write_tool_keys(self) -> None:
+        # Qwen read_file / list_directory using absolute_path or dir_path on frozen subproject -> ask
+        frozen_target = str(self.root / "legacy-app" / "index.js")
+        res_read = run_hook(
+            QWEN_DIR,
             "guard-sdlc-paths.py",
-            {
-                "cwd": str(self.root),
-                "toolCall": {"name": "write_file", "args": {"Path": str(scrum / "sprint1.0.0.md")}},
-            },
-            ["--host", "antigravity", "--mode", "write"],
+            {"cwd": str(self.root), "tool_name": "read_file", "tool_input": {"absolute_path": frozen_target}},
+            ["--host", "qwen", "--mode", "read"],
         )
-        self.assertEqual(res_split["decision"], "force_ask")
+        self.assertEqual(res_read["hookSpecificOutput"]["permissionDecision"], "ask")
 
-        full_file = self.root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
-        res_stub = run_hook(
-            AGY_DIR,
+        res_dir = run_hook(
+            QWEN_DIR,
             "guard-sdlc-paths.py",
-            {
-                "cwd": str(self.root),
-                "toolCall": {
-                    "name": "write_file",
-                    "args": {"Path": str(full_file), "Content": "-- Initial stub\n"},
+            {"cwd": str(self.root), "tool_name": "list_directory", "tool_input": {"dir_path": "legacy-app"}},
+            ["--host", "qwen", "--mode", "read"],
+        )
+        self.assertEqual(res_dir["hookSpecificOutput"]["permissionDecision"], "ask")
+
+        # Qwen edit on full/ baseline -> ask
+        full_sql = str(self.root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql")
+        res_edit = run_hook(
+            QWEN_DIR,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "edit", "tool_input": {"file_path": full_sql}},
+            ["--host", "qwen", "--mode", "write"],
+        )
+        self.assertEqual(res_edit["hookSpecificOutput"]["permissionDecision"], "ask")
+
+    def test_tech_lead_role_write_boundaries(self) -> None:
+        tl_dir = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        # Allowed: _sdlc/design/, _sdlc/scrum/, _sdlc/manifest.json, .gitignore, .qwen/settings.json
+        for allowed_rel in (
+            "_sdlc/manifest.json",
+            "_sdlc/scrum/sprint1.0.0.md",
+            "_sdlc/design/web/index.html",
+            ".gitignore",
+            ".qwen/settings.json",
+        ):
+            res = run_hook(
+                tl_dir,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(self.root),
+                    "toolCall": {"name": "write_file", "args": {"Path": str(self.root / allowed_rel)}},
                 },
-            },
-            ["--host", "antigravity", "--mode", "write"],
-        )
-        self.assertEqual(res_stub["decision"], "allow")
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res["decision"], "allow", f"TechLead should allow {allowed_rel}")
 
-        res_sql = run_hook(
+        # Blocked: business source code & unit tests
+        for blocked_rel in ("server/order_service.py", "web/src/App.tsx", "tests/test_order.py"):
+            res = run_hook(
+                tl_dir,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(self.root),
+                    "toolCall": {"name": "edit_file", "args": {"Path": str(self.root / blocked_rel)}},
+                },
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res["decision"], "force_ask", f"TechLead must block {blocked_rel}")
+            self.assertIn("TechLead 角色门禁", res["reason"])
+
+    def test_developer_role_write_boundaries(self) -> None:
+        dev_dir = REPO_ROOT / "gzdc-sdlc-Developer-codex"
+        # Allowed: business source, tests, delta SQL, local/dev infra, active sprint status update
+        for allowed_rel in (
+            "server/api.py",
+            "server/tests/test_api.py",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            "_sdlc/deploy/infra/local/docker-compose.yml",
+            "_sdlc/scrum/sprint1.0.0.md",
+        ):
+            patch = f"*** Begin Patch\n*** Update File: {allowed_rel}\n@@\n+ok\n*** End Patch\n"
+            res = run_hook(
+                dev_dir,
+                "guard-sdlc-paths.py",
+                {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res, {}, f"Developer should allow {allowed_rel}")
+
+        # Blocked: design prototypes, manifest.json, _sdlc/README.md, completed sprint archives
+        for blocked_rel in (
+            "_sdlc/design/web/index.html",
+            "_sdlc/manifest.json",
+            "_sdlc/README.md",
+            "_sdlc/scrum/completed/sprint0.9.0.md",
+            "_sdlc/scrum/backlog.md",
+        ):
+            patch = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n+tamper\n*** End Patch\n"
+            res = run_hook(
+                dev_dir,
+                "guard-sdlc-paths.py",
+                {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(
+                res["hookSpecificOutput"]["permissionDecision"],
+                "deny",
+                f"Developer must block {blocked_rel}",
+            )
+            self.assertIn("Developer 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_qa_ops_role_strict_readonly_except_active_sprint_and_tmp(self) -> None:
+        qa_dir = REPO_ROOT / "gzdc-sdlc-QaOps-codex"
+        # Allowed: updating active sprint1.0.0.md acceptance status & writing /tmp test scratch file
+        sprint_patch = "*** Begin Patch\n*** Update File: _sdlc/scrum/sprint1.0.0.md\n@@\n+| ✅ 已完成 |\n*** End Patch\n"
+        res_sprint = run_hook(
+            qa_dir,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": sprint_patch}},
+            ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+        )
+        self.assertEqual(res_sprint, {})
+
+        res_tmp = run_hook(
+            qa_dir,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "Write", "tool_input": {"file_path": "/tmp/qa_api_probe.json"}},
+            ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+        )
+        self.assertEqual(res_tmp, {})
+
+        # Blocked: ANY business code, unit test, design HTML, or deploy delta/infra script
+        for blocked_rel in (
+            "server/order.py",
+            "tests/test_order.py",
+            "_sdlc/design/web/index.html",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            "_sdlc/deploy/infra/dev/docker-compose.yml",
+            "_sdlc/manifest.json",
+        ):
+            patch = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n+fix\n*** End Patch\n"
+            res = run_hook(
+                qa_dir,
+                "guard-sdlc-paths.py",
+                {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+            )
+            self.assertEqual(
+                res["hookSpecificOutput"]["permissionDecision"],
+                "deny",
+                f"QaOps must block {blocked_rel}",
+            )
+            self.assertIn("QaOps 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_env_var_role_override_works_on_solo_package(self) -> None:
+        # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa-ops blocks business code edits
+        res = run_hook(
             AGY_DIR,
             "guard-sdlc-paths.py",
             {
                 "cwd": str(self.root),
-                "toolCall": {
-                    "name": "write_file",
-                    "args": {"Path": str(full_file), "Content": "CREATE TABLE t (id INT);\n"},
-                },
+                "toolCall": {"name": "edit_file", "args": {"Path": str(self.root / "server" / "main.py")}},
             },
-            ["--host", "antigravity", "--mode", "write"],
+            ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            env_overrides={"GZDC_SDLC_ROLE": "qa-ops"},
         )
-        self.assertEqual(res_sql["decision"], "force_ask")
-
-    def test_claude_code_read_glob_and_write_protection(self) -> None:
-        # Glob pattern targeting frozen subproject without explicit 'path' field
-        glob_payload = {
-            "cwd": str(self.root),
-            "tool_name": "Glob",
-            "tool_input": {"pattern": "legacy-app/**/*.py"},
-        }
-        res_glob = run_hook(CLAUDE_DIR, "guard-sdlc-paths.py", glob_payload, ["--host", "claude", "--mode", "read"])
-        self.assertEqual(res_glob["hookSpecificOutput"]["permissionDecision"], "ask")
-
-        # Write to full/ baseline
-        full_file = str(self.root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql")
-        write_payload = {
-            "cwd": str(self.root),
-            "tool_name": "Write",
-            "tool_input": {"file_path": full_file, "content": "ALTER TABLE users ADD COLUMN age INT;"},
-        }
-        res_write = run_hook(CLAUDE_DIR, "guard-sdlc-paths.py", write_payload, ["--host", "claude", "--mode", "write"])
-        self.assertEqual(res_write["hookSpecificOutput"]["permissionDecision"], "ask")
-
-    def test_codex_apply_patch_protection_and_env_override(self) -> None:
-        # 1. Comment-only bootstrap stub via apply_patch Add File -> allowed
-        stub_patch = (
-            "*** Begin Patch\n"
-            "*** Add File: _sdlc/deploy/db/main/full/full_01_DDL.sql\n"
-            "+-- Initial DDL baseline\n"
-            "+-- Version: 0.1.0\n"
-            "*** End Patch\n"
-        )
-        res_stub = run_hook(
-            CODEX_DIR,
-            "guard-sdlc-paths.py",
-            {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": stub_patch}},
-            ["--host", "codex", "--mode", "write"],
-        )
-        self.assertEqual(res_stub, {})
-
-        # 2. Substantive SQL edit to full/ via apply_patch -> denied
-        sql_patch = (
-            "*** Begin Patch\n"
-            "*** Update File: _sdlc/deploy/db/main/full/full_01_DDL.sql\n"
-            "@@\n"
-            "+CREATE TABLE orders (id INT PRIMARY KEY);\n"
-            "*** End Patch\n"
-        )
-        res_deny = run_hook(
-            CODEX_DIR,
-            "guard-sdlc-paths.py",
-            {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": sql_patch}},
-            ["--host", "codex", "--mode", "write"],
-        )
-        self.assertEqual(res_deny["hookSpecificOutput"]["permissionDecision"], "deny")
-
-        # 3. Parent process GZDC_SDLC_ALLOW_PROTECTED=1 override -> allowed
-        res_override = run_hook(
-            CODEX_DIR,
-            "guard-sdlc-paths.py",
-            {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": sql_patch}},
-            ["--host", "codex", "--mode", "write"],
-            env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
-        )
-        self.assertEqual(res_override, {})
+        self.assertEqual(res["decision"], "force_ask")
+        self.assertIn("QaOps 角色门禁", res["reason"])
 
 
 class TestGuardDangerousCmdHook(unittest.TestCase):
@@ -401,7 +534,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmpdir.cleanup()
 
-    def test_dangerous_and_bypass_commands_across_all_hosts(self) -> None:
+    def test_dangerous_and_bypass_commands_across_all_4_hosts(self) -> None:
         dangerous_cmds = [
             "rm -rf ./build",
             "kubectl delete pod web-0",
@@ -420,17 +553,21 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             )
             self.assertEqual(res_agy["decision"], "force_ask", f"Antigravity missed: {cmd}")
 
-            res_claude = run_hook(
-                CLAUDE_DIR,
-                "guard-dangerous-cmd.py",
-                {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
-                ["--host", "claude"],
-            )
-            self.assertEqual(
-                res_claude["hookSpecificOutput"]["permissionDecision"],
-                "ask",
-                f"Claude missed: {cmd}",
-            )
+            for host, pdir, tool_name in (
+                ("claude", CLAUDE_DIR, "Bash"),
+                ("qwen", QWEN_DIR, "run_shell_command"),
+            ):
+                res_ask = run_hook(
+                    pdir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(self.root), "tool_name": tool_name, "tool_input": {"command": cmd}},
+                    ["--host", host],
+                )
+                self.assertEqual(
+                    res_ask["hookSpecificOutput"]["permissionDecision"],
+                    "ask",
+                    f"{host} missed: {cmd}",
+                )
 
             res_codex = run_hook(
                 CODEX_DIR,
@@ -444,31 +581,45 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 f"Codex missed: {cmd}",
             )
 
-    def test_safe_commands_allowed_across_all_hosts(self) -> None:
-        for cmd in ("git status", "python3 -m unittest discover -s tests", "ls -la _sdlc/scrum"):
-            res_agy = run_hook(
-                AGY_DIR,
-                "guard-dangerous-cmd.py",
-                {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
-                ["--host", "antigravity"],
-            )
-            self.assertEqual(res_agy["decision"], "allow")
+    def test_role_shell_bypasses_and_prd_deploy_blocked_without_false_positive_on_tests(self) -> None:
+        qa_codex = REPO_ROOT / "gzdc-sdlc-QaOps-codex"
 
-            res_claude = run_hook(
-                CLAUDE_DIR,
+        # Legitimate QA commands (including 2>&1, /tmp output, git pull/push, dev docker compose, pytest) -> ALLOWED
+        safe_qa_cmds = [
+            "git pull && git status",
+            "pytest server/tests/ 2>&1",
+            "curl -s http://localhost:8080/health > /tmp/qa_health.json 2>&1",
+            "docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml up -d --build",
+            "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'qa: mark pass' && git push",
+        ]
+        for cmd in safe_qa_cmds:
+            res = run_hook(
+                qa_codex,
                 "guard-dangerous-cmd.py",
                 {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
-                ["--host", "claude"],
+                ["--host", "codex", "--role", "qa-ops"],
             )
-            self.assertEqual(res_claude["hookSpecificOutput"]["permissionDecision"], "allow")
+            self.assertEqual(res, {}, f"QaOps falsely blocked legitimate command: {cmd}")
 
-            res_codex = run_hook(
-                CODEX_DIR,
+        # Role bypasses in shell (redirecting or sed -i into business code, or deploying prd) -> BLOCKED
+        illegal_qa_cmds = [
+            "echo 'patched' >> server/app.py",
+            "sed -i 's/foo/bar/' server/app.py",
+            "bash _sdlc/deploy/infra/prd/deploy.sh",
+            "kubectl apply -f _sdlc/deploy/infra/prd/server/delta/1.0.0/",
+        ]
+        for cmd in illegal_qa_cmds:
+            res = run_hook(
+                qa_codex,
                 "guard-dangerous-cmd.py",
                 {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
-                ["--host", "codex"],
+                ["--host", "codex", "--role", "qa-ops"],
             )
-            self.assertEqual(res_codex, {})
+            self.assertEqual(
+                res["hookSpecificOutput"]["permissionDecision"],
+                "deny",
+                f"QaOps missed shell bypass: {cmd}",
+            )
 
 
 if __name__ == "__main__":

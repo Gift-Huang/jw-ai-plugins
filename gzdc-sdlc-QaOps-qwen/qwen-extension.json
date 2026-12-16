@@ -1,0 +1,55 @@
+{
+  "name": "gzdc-sdlc-qaops-qwen",
+  "version": "2.2.0",
+  "description": "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls candidate commits, audits git diff independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sdlc-session-context",
+            "command": "python3 -B \"${extensionPath}/scripts/session-context.py\" --host qwen --role qa-ops",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-write",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role qa-ops --mode write",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-read",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role qa-ops --mode read",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "run_shell_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-dangerous-cmd",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role qa-ops",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

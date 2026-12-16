@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
-"""Zero-dependency multi-target builder for gzdc-sdlc plugins.
+"""Zero-dependency multi-target & multi-role builder for gzdc-sdlc plugins.
 
-Compiles `core/gzdc-sdlc/` into three standalone, ready-to-install plugin directories:
-  - gzdc-sdlc-antigravity/
-  - gzdc-sdlc-claude/   (+ .claude-plugin/marketplace.json at repo root)
-  - gzdc-sdlc-codex/    (+ zero-dependency install.py for ~/.codex or <project>/.codex)
+Compiles `core/gzdc-sdlc/` into 16 standalone, ready-to-install plugin directories (4 roles x 4 hosts):
+  - Solo (full-stack single-developer):
+      gzdc-sdlc-{antigravity,claude,codex,qwen}/
+  - 1 Human PO + 3 Agents team roles:
+      gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}/
+      gzdc-sdlc-Developer-{antigravity,claude,codex,qwen}/
+      gzdc-sdlc-QaOps-{antigravity,claude,codex,qwen}/
+  - Plus multi-plugin marketplace manifests:
+      .claude-plugin/marketplace.json
+      .agents/plugins/marketplace.json
 
 Usage:
-  python3 scripts/build_targets.py          # Rebuild all targets in-place
-  python3 scripts/build_targets.py --check  # Verify targets match core/gzdc-sdlc/ (for CI)
+  python3 scripts/build_targets.py          # Rebuild all 16 targets in-place
+  python3 scripts/build_targets.py --check  # Verify all targets match core/gzdc-sdlc/ (for CI)
 """
 
 from __future__ import annotations
@@ -26,24 +32,154 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.1.0"
+PLUGIN_VERSION = "2.2.0"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
+GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
 
-COMMON_DESCRIPTION_TEMPLATE = (
-    "Ultra-lean multi-subproject SDLC workflow plugin governing _sdlc/README.md and 3 core folders: "
-    "scrum/ (7-column Task-First sprints via local markdown or Outline MCP, plus {migrate_cmd}), "
-    "design/ (pure HTML prototypes with linked flow-*.html), and deploy/ (db/ + infra/ by environment "
-    "with full/delta baselines and _ref.md external references)."
+HOSTS = ("antigravity", "claude", "codex", "qwen")
+ROLES = ("solo", "tech-lead", "developer", "qa-ops")
+
+ALL_SKILLS = (
+    "gzdc-sdlc-init",
+    "gzdc-sdlc-migrate-outline",
+    "gzdc-sdlc-design",
+    "gzdc-sdlc-scrum",
+    "gzdc-sdlc-db",
+    "gzdc-sdlc-infra",
+    "gzdc-sdlc-qa",
+    "gzdc-sdlc-archive",
 )
+ALL_AGENTS = (
+    "gzdc-project-onboarder",
+    "gzdc-deliverable-auditor",
+    "gzdc-release-gatekeeper",
+)
+
+ROLE_CONFIGS: dict[str, dict] = {
+    "solo": {
+        "dir_infix": "",
+        "manifest_infix": "",
+        "display_suffix": "",
+        "role_title": "单兵全栈版 · solo",
+        "short_desc": "Ultra-lean 3-domain SDLC workflow & safety hooks (Solo full-stack)",
+        "description_tpl": (
+            "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: "
+            "scrum/ (7-column 6-state Task-First sprints via local markdown or Outline MCP, plus {migrate_cmd}), "
+            "design/ (pure HTML prototypes with linked flow-*.html), and deploy/ (db/ + infra/ by environment "
+            "with full/delta baselines and _ref.md external references)."
+        ),
+        "skills": ALL_SKILLS,
+        "agents": ALL_AGENTS,
+        "suggested_prompts": [
+            "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
+            "请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物（scrum / design / deploy）是否已落实",
+            "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验",
+        ],
+        "role_rules_section": """## 当前角色定位：单兵全栈模式（`solo`）
+
+- 适用于 **1 名开发者 + AI 全流程辅助开发**：当前 Agent 同时承担需求对齐、HTML 原型设计、Sprint 任务管理、代码与增量脚本编写、独立验收自检与上线收口归档。
+- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|qa-ops`。)*""",
+        "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。",
+    },
+    "tech-lead": {
+        "dir_infix": "TechLead-",
+        "manifest_infix": "techlead-",
+        "display_suffix": " (TechLead)",
+        "role_title": "@Tech-Lead 总控与架构版 · tech-lead",
+        "short_desc": "SDLC Tech-Lead role plugin: PM + Architect planning, HTML prototypes & release closure",
+        "description_tpl": (
+            "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: clarifies requirements with PO, "
+            "authors _sdlc/design/ offline HTML prototypes, locks concrete 7-column Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
+            "dispatches via git pull/push, and executes post-release archive closure — strictly blocked from editing business source code."
+        ),
+        "skills": (
+            "gzdc-sdlc-init",
+            "gzdc-sdlc-migrate-outline",
+            "gzdc-sdlc-design",
+            "gzdc-sdlc-scrum",
+            "gzdc-sdlc-archive",
+        ),
+        "agents": ALL_AGENTS,
+        "suggested_prompts": [
+            "先 git pull 同步最新代码，按 gzdc-sdlc 规范初始化当前项目或规划本迭代任务契约并锁死实施详情",
+            "为当前需求先设计 file:// 本地直开的 HTML 交互原型与流程图，确认后回填至 sprint 任务单并 git push 派单",
+            "人类 PO 已确认当前版本正式上线，请先 git pull，执行发版三步收口归档并 git push",
+        ],
+        "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 总控与大脑：PM + 系统架构师）
+
+1. **串行 Git 接力铁律（防覆盖）**：每次开展规划、更新契约或执行上线归档前，**必须先执行 `git pull`** 同步上一棒最新提交；落盘 `_sdlc/` 变更后**必须执行 `git add` + `git commit` + `git push`**，再通知 `@Developer` 或人类 PO。
+2. **职责边界与运动员/裁判员隔离**：
+   - **你负责**：对接人类 PO 澄清需求与技术方案取舍、执行 `gzdc-sdlc-init`、在 `_sdlc/design/` 产出离线直开 HTML 原型与流程图、在活跃 `sprint{x.y.z}` 拆解任务并 100% 锁死第 7 列「实施详情」（初始置为 `⚪ 待开始`）后派单，以及在全部任务经 `@QA-Ops` 验收为 `✅ 已完成` 且获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口。
+   - **硬门禁禁止**：**Hook 全局拦截你直接编写或修改任何业务源码与单元测试文件**——所有编码实现必须通过锁死「实施详情」派单交由 `@Developer` 完成。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **{host_display}** 专用插件：专注需求对齐、HTML 原型先行、任务契约拆单与上线收口，**Hook 硬门禁物理禁止下场修改业务源码**。",
+    },
+    "developer": {
+        "dir_infix": "Developer-",
+        "manifest_infix": "developer-",
+        "display_suffix": " (Developer)",
+        "role_title": "@Developer 实现与自测版 · developer",
+        "short_desc": "SDLC Developer role plugin: contract-driven coding, unit tests, DB/Infra deltas & self-audit",
+        "description_tpl": (
+            "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 3-Agent teams: pulls locked Sprint task contracts, "
+            "implements business code, unit tests, and _sdlc/deploy/ delta SQL/Infra configs, runs local build/lint/tests + deliverable auditor, "
+            "and pushes '🔵 待验收' for @QA-Ops — blocked from altering approved prototypes, manifest baselines, or production full/ assets."
+        ),
+        "skills": (
+            "gzdc-sdlc-scrum",
+            "gzdc-sdlc-db",
+            "gzdc-sdlc-infra",
+        ),
+        "agents": ("gzdc-deliverable-auditor",),
+        "suggested_prompts": [
+            "先 git pull 拉取最新契约，读取当前 sprint 待办任务与已锁定的实施详情，完成业务代码、增量脚本与单元测试并推进至 🔵 待验收后 git push",
+            "先 git pull 查看 @QA-Ops 打回的验收报告与缺陷定位，修复代码并补齐回归单测，自测全绿后重新置为 🔵 待验收并 git push",
+            "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐",
+        ],
+        "role_rules_section": """## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者）
+
+1. **串行 Git 接力铁律（防覆盖）**：每次领单编码或修复打回缺陷前，**必须先执行 `git pull`** 拉取 `@Tech-Lead` 最新契约或 `@QA-Ops` 验收状态；本地编译/Lint/单测全绿并更新状态后，**必须执行 `git add` + `git commit` + `git push`**，再通知 `@QA-Ops` 验收。
+2. **职责边界与提测红线**：
+   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 7 列「实施详情」与 `_sdlc/design/` HTML 原型，在工作分支编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
+   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并在群内反馈 `@Tech-Lead`；**Hook 全局禁止你篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务直接标为 `✅ 已完成` 或 `🟢 已上线`**。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **{host_display}** 专用插件：严格按已锁定契约编码与本地自测，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
+    },
+    "qa-ops": {
+        "dir_infix": "QaOps-",
+        "manifest_infix": "qaops-",
+        "display_suffix": " (QaOps)",
+        "role_title": "@QA-Ops 守门与验证版 · qa-ops",
+        "short_desc": "SDLC QA-Ops role plugin: independent git diff review, dev test deployment & 2-in-1 report",
+        "description_tpl": (
+            "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls candidate commits, "
+            "audits git diff independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' "
+            "to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files."
+        ),
+        "skills": ("gzdc-sdlc-qa",),
+        "agents": (
+            "gzdc-deliverable-auditor",
+            "gzdc-release-gatekeeper",
+        ),
+        "suggested_prompts": [
+            "先 git pull 拉取最新提测代码，对当前 sprint 中 🔵 待验收 的任务执行独立 git diff 审查与测试环境部署实测，更新状态后 git push 并出具二合一验收报告",
+            "调用 gzdc-deliverable-auditor 与 gzdc-release-gatekeeper (pre-release) 执行版本发版前全量合规与 Go/No-Go 守门核验",
+            "对刚修复重提的任务重新 git pull 执行回归实测与差异复审，输出二合一复验结论",
+        ],
+        "role_rules_section": """## 当前专属角色章程：`@QA-Ops`（Agent 3 · 守门与验证：Code Reviewer + 测试工程师 + 测试环境部署员）
+
+1. **串行 Git 接力铁律（防覆盖）**：每次开始审查与部署测试前，**必须先执行 `git pull`** 拉取 `@Developer` 最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），**必须执行 `git add` + `git commit` + `git push`**，再在群内输出二合一验收报告。
+2. **运动员 / 裁判员绝对物理隔离**：
+   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查 `git diff`（配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
+   - **硬门禁禁止**：**Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **{host_display}** 专用插件：专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。",
+    },
+}
 
 HOST_CONFIGS: dict[str, dict[str, str]] = {
     "antigravity": {
-        "PLUGIN_ID": "gzdc-sdlc-antigravity",
         "HOST_DISPLAY_NAME": "Antigravity",
         "ASK_TOOL_HINT": "优先调用 `ask_question` 工具或输出清晰编号清单",
         "MCP_CONFIG_PATH": ".agents/mcp_config.json",
-        "MIGRATE_SLASH_CMD": "/gzdc-sdlc-migrate-outline",
         "MCP_RELOAD_HINT": "提示用户在 `... > MCP Servers` 刷新启用 `outline` 后回复“继续”",
         "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit_file`, `run_command`, `call_mcp_tool`",
         "AGENT_TOOLS_READONLY": "`read_file`, `run_command`, `call_mcp_tool`",
@@ -64,25 +200,11 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
      ```
    - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.agents/` 或 `.agents/mcp_config.json`，**自动追加 `.agents/mcp_config.json` 至 `.gitignore`**；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.agents/mcp_config.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在界面 `... > MCP Servers` 刷新/启用 `outline` 后回复“继续”，再执行下方云端建树。)*""",
-        "PLUGIN_LAYOUT_TREE": """gzdc-sdlc-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.1.0）
-├── README.md                           # 插件快速说明与安装方式
-├── assets/
-│   └── logo.svg                        # 插件图标
-├── rules/
-│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 7 条极简研发流程铁律
-├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令三路门禁）
-├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # 7 个核心 SOP 技能 / 命令
-├── agents/                             # 3 个 Antigravity Markdown 专职子智能体
-└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）""",
     },
     "claude": {
-        "PLUGIN_ID": "gzdc-sdlc-claude",
         "HOST_DISPLAY_NAME": "Claude Code",
         "ASK_TOOL_HINT": "优先调用 `AskUserQuestion` 工具或输出清晰编号清单",
         "MCP_CONFIG_PATH": ".mcp.json",
-        "MIGRATE_SLASH_CMD": "/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline",
         "MCP_RELOAD_HINT": "提示用户在 Claude Code 中执行 `/mcp` 刷新连接 `outline` 后回复“继续”",
         "AGENT_TOOLS_READWRITE": "`Read`, `Write`, `Edit`, `MultiEdit`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`",
         "AGENT_TOOLS_READONLY": "`Read`, `Grep`, `Glob`, `Bash`, `mcp__outline__*`（禁用一切写文件工具）",
@@ -104,27 +226,11 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
      ```
    - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.mcp.json`，**自动追加 `.mcp.json` 至 `.gitignore`**（或引导用户通过 `claude mcp add --transport http outline ... -s local` 存入本地私有作用域）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.mcp.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在 Claude Code 输入 `/mcp` 确认连接 `outline` 后回复“继续”，再执行下方云端建树。)*""",
-        "PLUGIN_LAYOUT_TREE": """gzdc-sdlc-claude/
-├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.1.0）
-├── README.md                           # 插件快速说明与安装方式
-├── assets/
-│   └── logo.svg                        # 插件图标
-├── rules/
-│   └── AGENTS.md                       # 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库自动按需注入）
-├── hooks/
-│   └── hooks.json                      # Claude Code Hook 配置（基于 ${CLAUDE_PLUGIN_ROOT}）
-├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # 7 个核心 SOP 技能 / Slash 命令
-├── agents/                             # 3 个 Claude Code Subagents（含只读工具隔离）
-└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）""",
     },
     "codex": {
-        "PLUGIN_ID": "gzdc-sdlc-codex",
         "HOST_DISPLAY_NAME": "OpenAI Codex",
         "ASK_TOOL_HINT": "输出清晰编号清单集中向用户提问确认",
         "MCP_CONFIG_PATH": ".codex/config.toml",
-        "MIGRATE_SLASH_CMD": "$gzdc-sdlc-migrate-outline",
         "MCP_RELOAD_HINT": "提示用户重启或刷新当前 Codex 会话以加载 `outline` MCP 后回复“继续”",
         "AGENT_TOOLS_READWRITE": "Codex Subagent (`.codex/agents/gzdc-project-onboarder.toml`)",
         "AGENT_TOOLS_READONLY": "Codex Read-Only Subagent (`.codex/agents/*.toml`)",
@@ -138,32 +244,143 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
      ```
    - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.codex/` 或 `.codex/config.toml`，**自动追加 `.codex/config.toml` 至 `.gitignore`**（或使用 `bearer_token_env_var = "OUTLINE_API_TOKEN"` 从环境变量读取）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.codex/config.toml` 且当前会话尚未挂载 `outline` MCP 工具，提示用户重开/刷新 Codex 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
-        "PLUGIN_LAYOUT_TREE": """gzdc-sdlc-codex/
-├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.1.0）
-├── install.py                          # 一键安装/卸载脚本（自动链接 skills/agents 并合并 hooks.json）
-├── README.md                           # 插件快速说明与安装方式
-├── assets/
-│   └── logo.svg                        # 插件图标
-├── rules/
-│   └── AGENTS.md                       # 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
-├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 只读越界）
-├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # 7 个核心 Agent Skills（支持 $gzdc-sdlc-* 调用）
-├── agents/                             # 3 个 Codex 原生 TOML 自定义 Subagents
-└── _doc/                               # 插件内部设计文档""",
+    },
+    "qwen": {
+        "HOST_DISPLAY_NAME": "Qwen Code",
+        "ASK_TOOL_HINT": "优先调用提问工具或输出清晰编号清单集中向用户确认",
+        "MCP_CONFIG_PATH": ".qwen/settings.json",
+        "MCP_RELOAD_HINT": "提示用户在 Qwen Code 中刷新 `/mcp` 或重启会话加载 `outline` MCP 后回复“继续”",
+        "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit`, `glob`, `grep_search`, `run_shell_command` 及 `outline` MCP",
+        "AGENT_TOOLS_READONLY": "`read_file`, `glob`, `grep_search`, `run_shell_command` 及 `outline` MCP（通过 `disallowedTools` 禁用写文件工具）",
+        "SHELL_TOOL_NAME": "run_shell_command",
+        "MCP_INIT_SETUP_SECTION": """1. **配置项目根目录 `.qwen/settings.json`（如尚未配置）**：
+   - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.qwen/settings.json` 中合并写入（保留已有其他配置与 `mcpServers`）：
+     ```json
+     {
+       "mcpServers": {
+         "outline": {
+           "httpUrl": "https://<outline-domain>/mcp",
+           "headers": {
+             "Authorization": "Bearer <OUTLINE_API_TOKEN>"
+           }
+         }
+       }
+     }
+     ```
+   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.qwen/` 或 `.qwen/settings.json`，**自动追加 `.qwen/settings.json` 至 `.gitignore`**（或执行 `qwen mcp add --transport http outline https://<outline-domain>/mcp --header "Authorization: Bearer <OUTLINE_API_TOKEN>"`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - *(若本次是新写入 `.qwen/settings.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户刷新或重开 Qwen Code 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
     },
 }
 
 
-def render_placeholders(text: str, host: str) -> str:
-    cfg = HOST_CONFIGS[host]
+def get_target_names(role: str, host: str) -> tuple[str, str, str]:
+    """Return (dir_name, manifest_name, display_name) for a (role, host) pair."""
+    rcfg = ROLE_CONFIGS[role]
+    dir_name = f"gzdc-sdlc-{rcfg['dir_infix']}{host}"
+    manifest_name = f"gzdc-sdlc-{rcfg['manifest_infix']}{host}"
+    display_name = f"GZDC SDLC{rcfg['display_suffix']}"
+    return dir_name, manifest_name, display_name
+
+
+def get_migrate_slash_cmd(host: str, manifest_name: str) -> str:
+    if host == "claude":
+        return f"/{manifest_name}:gzdc-sdlc-migrate-outline"
+    if host == "codex":
+        return "$gzdc-sdlc-migrate-outline"
+    return "/gzdc-sdlc-migrate-outline"
+
+
+def build_layout_tree(host: str, role: str, dir_name: str) -> str:
+    rcfg = ROLE_CONFIGS[role]
+    skill_count = len(rcfg["skills"])
+    agent_count = len(rcfg["agents"])
+
+    if host == "antigravity":
+        return f"""{dir_name}/
+├── plugin.json                         # Antigravity 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
+├── README.md                           # 插件快速说明与安装方式
+├── assets/
+│   └── logo.svg                        # 插件图标
+├── rules/
+│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 角色章程 + 7 条研发铁律
+├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令门禁，--role {role}）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
+├── agents/                             # {agent_count} 个 Antigravity Markdown 专职子智能体
+└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）"""
+
+    if host == "claude":
+        return f"""{dir_name}/
+├── .claude-plugin/
+│   └── plugin.json                     # Claude Code 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
+├── README.md                           # 插件快速说明与安装方式
+├── assets/
+│   └── logo.svg                        # 插件图标
+├── rules/
+│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库自动按需注入）
+├── hooks/
+│   └── hooks.json                      # Claude Code Hook 配置（基于 ${{CLAUDE_PLUGIN_ROOT}}，--role {role}）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / Slash 命令
+├── agents/                             # {agent_count} 个 Claude Code Subagents（含只读工具隔离）
+└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）"""
+
+    if host == "codex":
+        return f"""{dir_name}/
+├── .codex-plugin/
+│   └── plugin.json                     # OpenAI Codex 插件清单（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
+├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
+├── README.md                           # 插件快速说明与安装方式
+├── assets/
+│   └── logo.svg                        # 插件图标
+├── rules/
+│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
+├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
+├── agents/                             # {agent_count} 个 Codex 原生 TOML 自定义 Subagents
+└── _doc/                               # 插件内部设计文档"""
+
+    return f"""{dir_name}/
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v{PLUGIN_VERSION} · {rcfg["role_title"]}）
+├── README.md                           # 扩展快速说明与安装方式
+├── assets/
+│   └── logo.svg                        # 扩展图标
+├── rules/
+│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
+├── agents/                             # {agent_count} 个 Qwen Code Subagents（含只读工具隔离）
+└── _doc/                               # 扩展内部设计文档"""
+
+
+def build_token_map(host: str, role: str) -> dict[str, str]:
+    hcfg = HOST_CONFIGS[host]
+    rcfg = ROLE_CONFIGS[role]
+    dir_name, manifest_name, display_name = get_target_names(role, host)
+    tokens = dict(hcfg)
+    tokens.update(
+        {
+            "PLUGIN_ID": dir_name,
+            "MANIFEST_NAME": manifest_name,
+            "PLUGIN_DISPLAY_NAME": display_name,
+            "ROLE_ID": role,
+            "ROLE_TITLE": rcfg["role_title"],
+            "ROLE_RULES_SECTION": rcfg["role_rules_section"],
+            "MIGRATE_SLASH_CMD": get_migrate_slash_cmd(host, manifest_name),
+            "PLUGIN_LAYOUT_TREE": build_layout_tree(host, role, dir_name),
+        }
+    )
+    return tokens
+
+
+def render_placeholders(text: str, tokens: dict[str, str], label: str) -> str:
     rendered = text
-    for key, val in cfg.items():
+    for key, val in tokens.items():
         rendered = rendered.replace(f"{{{{{key}}}}}", val)
     unresolved = UNRESOLVED_TOKEN_RE.findall(rendered)
     if unresolved:
-        raise ValueError(f"Unresolved template tokens for host={host}: {unresolved}")
+        raise ValueError(f"Unresolved template tokens for {label}: {unresolved}")
     return rendered
 
 
@@ -222,9 +439,11 @@ def format_yaml_folded_desc(description: str) -> str:
     return "description: >-\n" + "\n".join(lines)
 
 
-def build_agent_file(target_dir: Path, host: str, md_path: Path) -> None:
+def build_agent_file(
+    target_dir: Path, host: str, tokens: dict[str, str], md_path: Path, label: str
+) -> None:
     name, description, access, body = parse_core_agent(md_path)
-    rendered_body = render_placeholders(body, host)
+    rendered_body = render_placeholders(body, tokens, label)
     agents_dir = target_dir / "agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
@@ -285,6 +504,35 @@ def build_agent_file(target_dir: Path, host: str, md_path: Path) -> None:
         (agents_dir / f"{name}.md").write_text(content, encoding="utf-8")
         return
 
+    if host == "qwen":
+        if access == "readwrite":
+            content = (
+                f"---\n"
+                f"name: {name}\n"
+                f"{format_yaml_folded_desc(description)}\n"
+                f"---\n\n"
+                f"{rendered_body}\n"
+            )
+        else:
+            disallowed_block = (
+                "disallowedTools:\n"
+                "  - write_file\n"
+                "  - edit\n"
+                "  - Write\n"
+                "  - Edit\n"
+                "  - MultiEdit"
+            )
+            content = (
+                f"---\n"
+                f"name: {name}\n"
+                f"{format_yaml_folded_desc(description)}\n"
+                f"{disallowed_block}\n"
+                f"---\n\n"
+                f"{rendered_body}\n"
+            )
+        (agents_dir / f"{name}.md").write_text(content, encoding="utf-8")
+        return
+
     if host == "codex":
         escaped_desc = json.dumps(description, ensure_ascii=False)
         if "'''" not in rendered_body:
@@ -305,7 +553,9 @@ def build_agent_file(target_dir: Path, host: str, md_path: Path) -> None:
         return
 
 
-def copy_and_render_tree(src_dir: Path, dst_dir: Path, host: str) -> None:
+def copy_and_render_tree(
+    src_dir: Path, dst_dir: Path, tokens: dict[str, str], label: str
+) -> None:
     for root, dirs, files in os.walk(src_dir):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
         rel_root = Path(root).relative_to(src_dir)
@@ -318,7 +568,7 @@ def copy_and_render_tree(src_dir: Path, dst_dir: Path, host: str) -> None:
             dst_file = target_root / fname
             if src_file.suffix in (".md", ".tpl", ".json", ".toml"):
                 raw = src_file.read_text(encoding="utf-8")
-                dst_file.write_text(render_placeholders(raw, host), encoding="utf-8")
+                dst_file.write_text(render_placeholders(raw, tokens, label), encoding="utf-8")
             else:
                 shutil.copy2(src_file, dst_file)
 
@@ -328,16 +578,23 @@ def write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
-    cfg = HOST_CONFIGS[host]
-    desc = COMMON_DESCRIPTION_TEMPLATE.format(migrate_cmd=cfg["MIGRATE_SLASH_CMD"])
+def get_role_description(role: str, host: str, manifest_name: str) -> str:
+    migrate_cmd = get_migrate_slash_cmd(host, manifest_name)
+    return ROLE_CONFIGS[role]["description_tpl"].format(migrate_cmd=migrate_cmd)
+
+
+def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> None:
+    rcfg = ROLE_CONFIGS[role]
+    dir_name, manifest_name, display_name = get_target_names(role, host)
+    desc = get_role_description(role, host, manifest_name)
+    prompts = list(rcfg["suggested_prompts"])
 
     if host == "antigravity":
         write_json(
             target_dir / "plugin.json",
             {
-                "name": "gzdc-sdlc-antigravity",
-                "displayName": "GZDC SDLC",
+                "name": manifest_name,
+                "displayName": display_name,
                 "version": PLUGIN_VERSION,
                 "description": desc,
                 "author": {
@@ -346,11 +603,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                 },
                 "logo": "assets/logo.svg",
                 "repository": REPO_URL,
-                "suggestedPrompts": [
-                    "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
-                    "请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物（scrum / design / deploy）是否已落实",
-                    "当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验",
-                ],
+                "suggestedPrompts": prompts,
             },
         )
         write_json(
@@ -360,7 +613,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                     "SessionStart": [
                         {
                             "type": "command",
-                            "command": "python3 -B ./scripts/session-context.py --host antigravity",
+                            "command": f"python3 -B ./scripts/session-context.py --host antigravity --role {role}",
                             "timeout": 5,
                         }
                     ]
@@ -372,7 +625,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": "python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --mode write",
+                                    "command": f"python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode write",
                                     "timeout": 5,
                                 }
                             ],
@@ -382,7 +635,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": "python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --mode read",
+                                    "command": f"python3 -B ./scripts/guard-sdlc-paths.py --host antigravity --role {role} --mode read",
                                     "timeout": 5,
                                 }
                             ],
@@ -396,7 +649,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": "python3 -B ./scripts/guard-dangerous-cmd.py --host antigravity",
+                                    "command": f"python3 -B ./scripts/guard-dangerous-cmd.py --host antigravity --role {role}",
                                     "timeout": 5,
                                 }
                             ],
@@ -411,7 +664,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
         write_json(
             target_dir / ".claude-plugin" / "plugin.json",
             {
-                "name": "gzdc-sdlc-claude",
+                "name": manifest_name,
                 "version": PLUGIN_VERSION,
                 "description": desc,
                 "author": {"name": "jackyaiwu"},
@@ -429,7 +682,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/session-context.py" --host claude',
+                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/session-context.py" --host claude --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -441,7 +694,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py" --host claude --mode write',
+                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode write',
                                     "timeout": 5,
                                 }
                             ],
@@ -451,7 +704,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/guard-sdlc-paths.py" --host claude --mode read',
+                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host claude --role {role} --mode read',
                                     "timeout": 5,
                                 }
                             ],
@@ -461,7 +714,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "${CLAUDE_PLUGIN_ROOT}/scripts/guard-dangerous-cmd.py" --host claude',
+                                    "command": f'python3 -B "${{CLAUDE_PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host claude --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -476,7 +729,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
         write_json(
             target_dir / ".codex-plugin" / "plugin.json",
             {
-                "name": "gzdc-sdlc-codex",
+                "name": manifest_name,
                 "version": PLUGIN_VERSION,
                 "description": desc,
                 "author": {
@@ -495,12 +748,13 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                     "deployment",
                     "gatekeeper",
                     "outline",
+                    role,
                 ],
                 "skills": "./skills/",
                 "hooks": "./hooks.json",
                 "interface": {
-                    "displayName": "GZDC SDLC",
-                    "shortDescription": "Ultra-lean 3-domain SDLC workflow & safety hooks",
+                    "displayName": display_name,
+                    "shortDescription": rcfg["short_desc"],
                     "longDescription": desc,
                     "developerName": "jackyaiwu",
                     "category": "Developer Tools",
@@ -508,11 +762,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                     "websiteURL": REPO_URL,
                     "privacyPolicyURL": f"{REPO_URL}/blob/main/LICENSE",
                     "termsOfServiceURL": f"{REPO_URL}/blob/main/LICENSE",
-                    "defaultPrompt": [
-                        "按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录",
-                        "检查当前任务的 _sdlc 产出物（scrum / design / deploy）是否已落实",
-                        "当前版本已正式上线，请执行发版收口归档",
-                    ],
+                    "defaultPrompt": prompts,
                     "brandColor": "#0F766E",
                     "composerIcon": "./assets/logo.svg",
                     "logo": "./assets/logo.svg",
@@ -530,7 +780,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "./scripts/session-context.py" --host codex',
+                                    "command": f'python3 -B "./scripts/session-context.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -542,7 +792,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --mode write',
+                                    "command": f'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
                                     "timeout": 5,
                                 }
                             ],
@@ -552,7 +802,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --mode read',
+                                    "command": f'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --role {role} --mode read',
                                     "timeout": 5,
                                 }
                             ],
@@ -562,7 +812,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": 'python3 -B "./scripts/guard-dangerous-cmd.py" --host codex',
+                                    "command": f'python3 -B "./scripts/guard-dangerous-cmd.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -571,13 +821,74 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str) -> None:
                 }
             },
         )
-        write_codex_installer(target_dir / "install.py")
+        write_codex_installer(target_dir / "install.py", dir_name, manifest_name)
+        return
+
+    if host == "qwen":
+        write_json(
+            target_dir / "qwen-extension.json",
+            {
+                "name": manifest_name,
+                "version": PLUGIN_VERSION,
+                "description": desc,
+                "hooks": {
+                    "SessionStart": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "name": "sdlc-session-context",
+                                    "command": f'python3 -B "${{extensionPath}}/scripts/session-context.py" --host qwen --role {role}',
+                                    "timeout": 5000,
+                                }
+                            ],
+                        }
+                    ],
+                    "PreToolUse": [
+                        {
+                            "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "name": "guard-sdlc-paths-write",
+                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode write',
+                                    "timeout": 5000,
+                                }
+                            ],
+                        },
+                        {
+                            "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "name": "guard-sdlc-paths-read",
+                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-sdlc-paths.py" --host qwen --role {role} --mode read',
+                                    "timeout": 5000,
+                                }
+                            ],
+                        },
+                        {
+                            "matcher": "run_shell_command|Bash",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "name": "guard-dangerous-cmd",
+                                    "command": f'python3 -B "${{extensionPath}}/scripts/guard-dangerous-cmd.py" --host qwen --role {role}',
+                                    "timeout": 5000,
+                                }
+                            ],
+                        },
+                    ],
+                },
+            },
+        )
         return
 
 
-def write_codex_installer(path: Path) -> None:
-    script = '''#!/usr/bin/env python3
-"""Zero-dependency installer/uninstaller for gzdc-sdlc-codex (OpenAI Codex CLI & Desktop).
+def write_codex_installer(path: Path, dir_name: str, manifest_name: str) -> None:
+    script = f'''#!/usr/bin/env python3
+"""Zero-dependency installer/uninstaller for {dir_name} (OpenAI Codex CLI & Desktop).
 
 Installs (via symlinks, falling back to copy on Windows) into ~/.codex or <project>/.codex:
   - skills/gzdc-sdlc-*
@@ -595,7 +906,7 @@ import shutil
 
 PLUGIN_ROOT = Path(__file__).resolve().parent
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
-MARKER_SUBSTR = "gzdc-sdlc-codex"
+MARKER_SUBSTR = {json.dumps(dir_name)}
 
 
 def link_or_copy(src: Path, dst: Path) -> None:
@@ -622,7 +933,7 @@ def remove_path(dst: Path) -> None:
 
 
 def strip_our_hooks(hooks_data: dict) -> dict:
-    cleaned: dict = {}
+    cleaned: dict = {{}}
     for event_name, groups in hooks_data.items():
         if not isinstance(groups, list):
             cleaned[event_name] = groups
@@ -658,14 +969,14 @@ def strip_our_hooks(hooks_data: dict) -> dict:
 
 def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
     hooks_file = codex_dir / "hooks.json"
-    existing: dict = {}
+    existing: dict = {{}}
     if hooks_file.is_file():
         try:
             loaded = json.loads(hooks_file.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 existing = loaded
         except Exception:
-            existing = {}
+            existing = {{}}
 
     cleaned = strip_our_hooks(existing)
     if uninstall:
@@ -677,7 +988,7 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
     rendered = json.loads(
         tpl_raw.replace("./scripts/", str(SCRIPTS_DIR).replace("\\\\", "/") + "/")
     )
-    events_map = rendered.get("hooks", rendered) if isinstance(rendered, dict) else {}
+    events_map = rendered.get("hooks", rendered) if isinstance(rendered, dict) else {{}}
     for event_name, groups in events_map.items():
         cleaned.setdefault(event_name, []).extend(groups)
 
@@ -687,11 +998,11 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Install or uninstall gzdc-sdlc-codex into Codex.")
+    parser = argparse.ArgumentParser(description="Install or uninstall {dir_name} into Codex.")
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--global", dest="is_global", action="store_true", help="Install into ~/.codex (default)")
     scope.add_argument("--project", type=Path, help="Install into <project>/.codex")
-    parser.add_argument("--uninstall", action="store_true", help="Remove gzdc-sdlc-codex skills, agents, and hooks")
+    parser.add_argument("--uninstall", action="store_true", help="Remove {dir_name} skills, agents, and hooks")
     args = parser.parse_args()
 
     codex_dir = (args.project.resolve() / ".codex") if args.project else (Path.home() / ".codex")
@@ -705,7 +1016,7 @@ def main() -> None:
         for afile in agent_files:
             remove_path(codex_dir / "agents" / afile.name)
         hooks_file = merge_hooks(codex_dir, uninstall=True)
-        print(f"[gzdc-sdlc-codex] Uninstalled skills, agents, and hooks from {codex_dir} ({hooks_file}).")
+        print(f"[{manifest_name}] Uninstalled skills, agents, and hooks from {{codex_dir}} ({{hooks_file}}).")
         return
 
     for sdir in skill_dirs:
@@ -714,10 +1025,10 @@ def main() -> None:
         link_or_copy(afile, codex_dir / "agents" / afile.name)
     hooks_file = merge_hooks(codex_dir, uninstall=False)
 
-    print(f"[gzdc-sdlc-codex] Installed into {codex_dir}:")
-    print(f"  - {len(skill_dirs)} skills  -> {codex_dir / 'skills'}")
-    print(f"  - {len(agent_files)} agents  -> {codex_dir / 'agents'}")
-    print(f"  - hooks     -> {hooks_file}")
+    print(f"[{manifest_name}] Installed into {{codex_dir}}:")
+    print(f"  - {{len(skill_dirs)}} skills  -> {{codex_dir / 'skills'}}")
+    print(f"  - {{len(agent_files)}} agents  -> {{codex_dir / 'agents'}}")
+    print(f"  - hooks     -> {{hooks_file}}")
     print("Tip: Run `/hooks` once inside Codex CLI to review and trust the newly registered local hooks.")
 
 
@@ -728,8 +1039,186 @@ if __name__ == "__main__":
     path.chmod(0o755)
 
 
-def build_host_readme(target_dir: Path, host: str) -> None:
-    cfg = HOST_CONFIGS[host]
+def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
+    cmd_prefix = (
+        "/"
+        if host in ("antigravity", "qwen")
+        else (f"/{manifest_name}:" if host == "claude" else "$")
+    )
+    migrate_cmd = get_migrate_slash_cmd(host, manifest_name)
+    agent_audit_cmd = (
+        "@gzdc-deliverable-auditor"
+        if host in ("antigravity", "claude", "qwen")
+        else "委派 subagent `gzdc-deliverable-auditor`"
+    )
+    agent_gate_cmd = (
+        "@gzdc-release-gatekeeper"
+        if host in ("antigravity", "claude", "qwen")
+        else "委派 subagent `gzdc-release-gatekeeper`"
+    )
+
+    all_rows = {
+        "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |",
+        "design": f"| **产品原型与流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |",
+        "scrum_lead": f"| **需求拆单与锁死实施详情** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，拆解本迭代任务并锁死实施详情后 git push 派单` | 对接 PO 澄清细节并在 `sprint{{x.y.z}}` 锁死第 7 列「实施详情」（置为 `⚪ 待开始`），推送远端派单。 |",
+        "scrum_solo": f"| **需求拆单与整 Sprint 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 预检补齐所有未决「实施详情」后，按依赖一气呵成完成代码与测试并同步 6 态进度。 |",
+        "scrum_dev": f"| **领单编码自测与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，按当前 sprint 已锁定的实施详情完成开发自测并置为 🔵 待验收后 git push` | 读取锁定契约编写业务代码与单测，自测全绿后将任务状态更新为 `🔵 待验收` 并推送提测。 |",
+        "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
+        "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
+        "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
+        "qa": f"| **独立审查、测试服实测与二合一报告** | `{cmd_prefix}gzdc-sdlc-qa` | `先 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 独立挑刺审查代码 + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |",
+        "archive": f"| **发版把关与上线三步收口** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档当前 Sprint、自动创建下一版本 `sprint{{next}}` 并终审。 |",
+    }
+
+    if role == "solo":
+        keys = ("init", "design", "scrum_solo", "db_infra", "migrate", "audit", "qa", "archive")
+    elif role == "tech-lead":
+        keys = ("init", "design", "scrum_lead", "migrate", "audit", "archive")
+    elif role == "developer":
+        keys = ("scrum_dev", "db_infra", "audit")
+    else:
+        keys = ("qa", "audit")
+
+    return "\n".join(all_rows[k] for k in keys)
+
+
+def build_install_section(host: str, dir_name: str, manifest_name: str) -> str:
+    coexist_tip = (
+        "> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；"
+        "多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QaOps` 版本，避免多角色门禁同时叠加）。"
+    )
+
+    if host == "antigravity":
+        return f"""## 前置要求
+
+- **Google Antigravity**（`agy` CLI 或 Antigravity App / IDE）
+- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+
+{coexist_tip}
+
+## 一键安装
+
+### 从 GitHub 安装
+
+```bash
+agy plugin install {REPO_URL}/tree/main/{dir_name}
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+git clone --depth 1 {GITEE_URL} /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/{dir_name} && rm -rf /tmp/jw-ai-plugins
+```
+
+### 日常管理命令
+
+```bash
+agy plugin list                          # 查看已安装状态
+agy plugin disable {manifest_name}       # 临时停用
+agy plugin enable {manifest_name}        # 重新启用
+agy plugin uninstall {manifest_name}     # 卸载插件
+```"""
+
+    if host == "claude":
+        return f"""## 前置要求
+
+- **Claude Code**
+- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+
+{coexist_tip}
+
+## 一键安装（无需手工保留源码）
+
+### 从 GitHub 安装
+
+```bash
+claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install {manifest_name}@jw-ai-plugins
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+claude plugin marketplace add {GITEE_URL} && claude plugin install {manifest_name}@jw-ai-plugins
+```
+
+*(若已在 Claude Code 交互会话中，也可直接输入 `/plugin marketplace add <上方源地址>` 与 `/plugin install {manifest_name}@jw-ai-plugins`。)*
+
+### 日常管理命令
+
+```bash
+claude plugin list                           # 查看已安装插件
+claude plugin uninstall {manifest_name}      # 卸载插件
+```"""
+
+    if host == "codex":
+        return f"""## 前置要求
+
+- **OpenAI Codex CLI / Codex Desktop**
+- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+
+{coexist_tip}
+
+## 一键安装（无需手工保留源码）
+
+### 从 GitHub 安装
+
+```bash
+codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add {manifest_name}@jw-ai-plugins
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+codex plugin marketplace add {GITEE_URL} && codex plugin add {manifest_name}@jw-ai-plugins
+```
+
+### 日常管理命令
+
+```bash
+codex plugin list                                       # 查看已安装插件
+codex plugin marketplace upgrade                        # 拉取插件最新版本
+codex plugin remove {manifest_name}@jw-ai-plugins       # 卸载插件
+```
+
+- **可选增强（安装独立 `.toml` 自定义 Subagents 至本地 `~/.codex/agents`）**：如需额外挂载 `agents/*.toml`，可在克隆仓库后运行 `python3 {dir_name}/install.py --global`。
+- **受保护操作放行说明**：Codex `PreToolUse` 对受保护 `full/` 基线与角色越界默认执行严格 `deny` 拦截；正式上线获批合流 `full/` 时，可在终端以 `GZDC_SDLC_ALLOW_PROTECTED=1 codex` 启动会话。"""
+
+    return f"""## 前置要求
+
+- **Qwen Code**（`qwen` CLI）
+- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+
+{coexist_tip}
+
+## 一键安装（自动拷贝至 `~/.qwen/extensions/`，无需保留临时目录）
+
+### 从 GitHub 安装
+
+```bash
+git clone --depth 1 {REPO_URL}.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/{dir_name} && rm -rf /tmp/jw-ai-plugins
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+git clone --depth 1 {GITEE_URL} /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/{dir_name} && rm -rf /tmp/jw-ai-plugins
+```
+
+### 日常管理命令
+
+```bash
+qwen extensions disable {manifest_name}     # 临时停用（加 --scope=workspace 可仅当前工作区停用）
+qwen extensions enable {manifest_name}      # 重新启用
+qwen extensions uninstall {manifest_name}   # 卸载扩展
+```
+*(在 Qwen Code 交互界面内也可输入 `/extensions` 或 `/extensions list` 管理已安装扩展。)*"""
+
+
+def build_host_readme(target_dir: Path, host: str, role: str) -> None:
+    hcfg = HOST_CONFIGS[host]
+    rcfg = ROLE_CONFIGS[role]
+    dir_name, manifest_name, display_name = get_target_names(role, host)
+
     common_tree = """```text
 <project-root>/
 └── _sdlc/
@@ -738,7 +1227,7 @@ def build_host_readme(target_dir: Path, host: str) -> None:
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
@@ -753,148 +1242,37 @@ def build_host_readme(target_dir: Path, host: str) -> None:
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```"""
 
-    if host == "antigravity":
-        install_section = """## 前置要求
+    intro = rcfg["readme_intro"].format(host_display=hcfg["HOST_DISPLAY_NAME"])
+    usage_rows = build_usage_rows(role, host, manifest_name)
+    install_section = build_install_section(host, dir_name, manifest_name)
 
-- **Google Antigravity**（`agy` CLI 或 Antigravity App / IDE）
-- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+    readme = f"""# {display_name} — {hcfg["HOST_DISPLAY_NAME"]} 版 (`{dir_name}` · `{manifest_name}` v{PLUGIN_VERSION})
 
-## 一键安装（无需手工保留源码）
-
-### 从 GitHub 安装
-
-```bash
-agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
-```
-
-### 从 Gitee 国内镜像安装
-
-> 注：`agy plugin install <URL>` 目前官方 CLI 仅支持 `github.com` 域名，从 Gitee 安装请执行以下一条命令（`agy` 会将插件完整安装至全局配置目录，自动清理临时目录不影响使用）：
-
-```bash
-git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
-```
-
-### 日常管理命令
-
-```bash
-agy plugin list                             # 查看已安装状态
-agy plugin disable gzdc-sdlc-antigravity    # 临时停用
-agy plugin enable gzdc-sdlc-antigravity     # 重新启用
-agy plugin uninstall gzdc-sdlc-antigravity  # 卸载插件
-```"""
-    elif host == "claude":
-        install_section = """## 前置要求
-
-- **Claude Code**
-- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
-
-## 一键安装（无需 `git clone`）
-
-### 从 GitHub 安装
-
-```bash
-claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
-```
-
-### 从 Gitee 国内镜像安装
-
-```bash
-claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
-```
-
-*(若已在 Claude Code 交互会话中，也可直接输入 `/plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
-
-### 日常管理命令
-
-```bash
-claude plugin list                          # 查看已安装插件
-claude plugin uninstall gzdc-sdlc-claude    # 卸载插件
-```"""
-    else:
-        install_section = """## 前置要求
-
-- **OpenAI Codex CLI / Codex Desktop**
-- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
-
-## 一键安装（无需 `git clone`）
-
-### 从 GitHub 安装
-
-```bash
-codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
-```
-
-### 从 Gitee 国内镜像安装
-
-```bash
-codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
-```
-
-### 日常管理命令
-
-```bash
-codex plugin list                                  # 查看已安装插件
-codex plugin marketplace upgrade                   # 拉取插件最新版本
-codex plugin remove gzdc-sdlc-codex@jw-ai-plugins  # 卸载插件
-```
-
-- **可选增强（安装 3 个独立 `.toml` 自定义 Subagents 至本地 `~/.codex/agents`）**：如需在 Codex CLI 中额外挂载 `agents/*.toml` 独立子智能体，可在克隆仓库后运行 `python3 gzdc-sdlc-codex/install.py --global`。
-- **上线合流放行说明**：Codex `PreToolUse` 对受保护 `full/` 基线与高危命令默认执行严格 `deny` 拦截；正式上线执行 `gzdc-sdlc-archive` 合流 `full/` 时，可由用户在终端以 `GZDC_SDLC_ALLOW_PROTECTED=1 codex` 启动会话（或通过 `/hooks` 临时放行）。"""
-
-    cmd_prefix = (
-        "/"
-        if host == "antigravity"
-        else ("/gzdc-sdlc-claude:" if host == "claude" else "$")
-    )
-    agent_audit_cmd = (
-        "@gzdc-deliverable-auditor"
-        if host in ("antigravity", "claude")
-        else "委派 subagent `gzdc-deliverable-auditor`"
-    )
-    agent_gate_cmd = (
-        "@gzdc-release-gatekeeper"
-        if host in ("antigravity", "claude")
-        else "委派 subagent `gzdc-release-gatekeeper`"
-    )
-
-    readme = f"""# GZDC SDLC — {cfg["HOST_DISPLAY_NAME"]} 版 (`{cfg["PLUGIN_ID"]}` v{PLUGIN_VERSION})
-
-面向 **{cfg["HOST_DISPLAY_NAME"]}** 的极简研发全生命周期治理（SDLC）插件，为 AI 辅助开发统一 **产品原型、迭代管理、部署管理** 三大标准。
+{intro}
 
 ---
 
-## 一、这个插件主要做什么？
+## 一、角色职责与硬门禁边界
 
-- **统一迭代管理标准（Task-First）**：改码前先在 `sprint{{x.y.z}}`（支持本地 Markdown 或 Outline MCP 云端双后端）落盘任务并敲定无歧义的「实施详情」，支持整 Sprint 连续自治编码、途中零追问。
-- **统一产品原型标准（纯 HTML 离线直开）**：改界面或复杂业务流前，先产出 100% 兼容 `file://` 本地双击直开的 `index.html` 交互原型与双向内链 `flow-*.html` 流程图，确认后再写业务代码。
-- **统一部署管理标准（DB + Infra 双轨基线）**：数据库脚本与容器/K8s 部署配置按环境规范管理 `full/`（生产基线）与 `delta/{{x.y.z}}/`（版本增量），上线后一键合流归档。
-- **内置硬门禁且普通项目零干扰**：无 `_sdlc/` 目录的普通项目自动静默待命；已启用项目自动拦截冻结子项目读写、`full/` 基线误改、`_ref.md` 双写及 `rm -rf` / `DROP` / `TRUNCATE` / `git push --force` 等高危命令。
+{rcfg["role_rules_section"]}
 
 ---
 
-## 二、具体会在项目中发生什么？（`_sdlc/` 目录结构）
+## 二、项目 `_sdlc/` 统一三域目录结构
 
 启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
 
 {common_tree}
 
-> 完整的四层组件参考（7 条铁律 · 7 个 Skills · 3 个 Subagents · 4 个 Hook 脚本）与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
 
 ---
 
-## 三、具体怎样用？（支持「使用命令」与「AI 聊天」两种方式）
+## 三、本角色核心用法（支持「使用命令」与「AI 聊天」）
 
-| 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
+| 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **1. 初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
-| **2. 产品原型与流程图** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |
-| **3. 录入需求与单任务开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `帮我添加并实现一个按手机号导出订单的功能` | 先在活跃 `sprint{{x.y.z}}` 登记任务并问清细节锁死「实施详情」，再完成编码与验证。 |
-| **4. 整 Sprint 连续开发** | `{cmd_prefix}gzdc-sdlc-scrum 开始当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐所有未决项后，按依赖一气呵成完成整 Sprint 代码并实时更新状态。 |
-| **5. 数据库与部署变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地 docker-compose` | 保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |
-| **6. 本地 Scrum 迁至 Outline** | `{cfg["MIGRATE_SLASH_CMD"]}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
-| **7. 提交前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **8. 发版把关与上线收口** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档当前 Sprint、自动创建下一版本 `sprint{{next}}` 并终审。 |
+{usage_rows}
 
 ---
 
@@ -906,29 +1284,49 @@ codex plugin remove gzdc-sdlc-codex@jw-ai-plugins  # 卸载插件
 
 
 def build_marketplaces(root_dir: Path) -> None:
-    claude_desc = COMMON_DESCRIPTION_TEMPLATE.format(
-        migrate_cmd=HOST_CONFIGS["claude"]["MIGRATE_SLASH_CMD"]
-    )
+    claude_plugins = []
+    for role in ROLES:
+        dir_name, manifest_name, _ = get_target_names(role, "claude")
+        claude_plugins.append(
+            {
+                "name": manifest_name,
+                "version": PLUGIN_VERSION,
+                "description": get_role_description(role, "claude", manifest_name),
+                "source": f"./{dir_name}",
+            }
+        )
+
     write_json(
         root_dir / ".claude-plugin" / "marketplace.json",
         {
             "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
             "name": "jw-ai-plugins",
             "version": PLUGIN_VERSION,
-            "description": "Multi-subproject SDLC governance and safety gatekeeper plugins for Claude Code.",
+            "description": "Multi-subproject SDLC governance and role-isolated (Solo / TechLead / Developer / QaOps) plugins for Claude Code.",
             "owner": {
                 "name": "jackyaiwu",
             },
-            "plugins": [
-                {
-                    "name": "gzdc-sdlc-claude",
-                    "version": PLUGIN_VERSION,
-                    "description": claude_desc,
-                    "source": "./gzdc-sdlc-claude",
-                }
-            ],
+            "plugins": claude_plugins,
         },
     )
+
+    codex_plugins = []
+    for role in ROLES:
+        dir_name, manifest_name, _ = get_target_names(role, "codex")
+        codex_plugins.append(
+            {
+                "name": manifest_name,
+                "source": {
+                    "source": "local",
+                    "path": f"./{dir_name}",
+                },
+                "policy": {
+                    "installation": "AVAILABLE",
+                    "authentication": "ON_INSTALL",
+                },
+                "category": "Developer Tools",
+            }
+        )
 
     write_json(
         root_dir / ".agents" / "plugins" / "marketplace.json",
@@ -937,42 +1335,48 @@ def build_marketplaces(root_dir: Path) -> None:
             "interface": {
                 "displayName": "JW AI Plugins",
             },
-            "plugins": [
-                {
-                    "name": "gzdc-sdlc-codex",
-                    "source": {
-                        "source": "local",
-                        "path": "./gzdc-sdlc-codex",
-                    },
-                    "policy": {
-                        "installation": "AVAILABLE",
-                        "authentication": "ON_INSTALL",
-                    },
-                    "category": "Developer Tools",
-                }
-            ],
+            "plugins": codex_plugins,
         },
     )
 
 
+def all_target_pairs() -> list[tuple[str, str]]:
+    return [(role, host) for role in ROLES for host in HOSTS]
+
+
 def generate_into(output_root: Path) -> None:
-    for host, cfg in HOST_CONFIGS.items():
-        target_dir = output_root / cfg["PLUGIN_ID"]
+    for role, host in all_target_pairs():
+        rcfg = ROLE_CONFIGS[role]
+        dir_name, _, _ = get_target_names(role, host)
+        label = f"{dir_name} (host={host}, role={role})"
+        tokens = build_token_map(host, role)
+
+        target_dir = output_root / dir_name
         if target_dir.exists():
             shutil.rmtree(target_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
 
         # Copy and render shared trees
-        for subdir in ("assets", "rules", "scripts", "skills", "_doc"):
-            copy_and_render_tree(CORE_DIR / subdir, target_dir / subdir, host)
+        for subdir in ("assets", "rules", "scripts", "_doc"):
+            copy_and_render_tree(CORE_DIR / subdir, target_dir / subdir, tokens, label)
 
-        # Compile host-specific subagents
-        for agent_md in sorted((CORE_DIR / "agents").glob("*.md")):
-            build_agent_file(target_dir, host, agent_md)
+        # Copy and render only the skills assigned to this role
+        for skill_name in rcfg["skills"]:
+            copy_and_render_tree(
+                CORE_DIR / "skills" / skill_name,
+                target_dir / "skills" / skill_name,
+                tokens,
+                label,
+            )
+
+        # Compile only the host-specific subagents assigned to this role
+        for agent_name in rcfg["agents"]:
+            agent_md = CORE_DIR / "agents" / f"{agent_name}.md"
+            build_agent_file(target_dir, host, tokens, agent_md, label)
 
         # Write host manifests, hooks, installer, and README
-        write_host_manifests_and_hooks(target_dir, host)
-        build_host_readme(target_dir, host)
+        write_host_manifests_and_hooks(target_dir, host, role)
+        build_host_readme(target_dir, host, role)
 
     build_marketplaces(output_root)
 
@@ -999,9 +1403,9 @@ def check_targets() -> int:
         tmp_root = Path(tmp)
         generate_into(tmp_root)
         all_diffs: list[str] = []
-        for cfg in HOST_CONFIGS.values():
-            pid = cfg["PLUGIN_ID"]
-            all_diffs.extend(dirs_match(REPO_ROOT / pid, tmp_root / pid))
+        for role, host in all_target_pairs():
+            dir_name, _, _ = get_target_names(role, host)
+            all_diffs.extend(dirs_match(REPO_ROOT / dir_name, tmp_root / dir_name))
         all_diffs.extend(
             dirs_match(REPO_ROOT / ".claude-plugin", tmp_root / ".claude-plugin")
         )
@@ -1014,12 +1418,12 @@ def check_targets() -> int:
                 print(f"  - {d}", file=sys.stderr)
             print("Run `python3 scripts/build_targets.py` to regenerate.", file=sys.stderr)
             return 1
-    print("OK: All target directories match core/gzdc-sdlc/.")
+    print(f"OK: All {len(all_target_pairs())} target directories match core/gzdc-sdlc/.")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build multi-host gzdc-sdlc plugin targets.")
+    parser = argparse.ArgumentParser(description="Build multi-host & multi-role gzdc-sdlc plugin targets.")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -1031,8 +1435,9 @@ def main() -> int:
         return check_targets()
 
     generate_into(REPO_ROOT)
-    for host, cfg in HOST_CONFIGS.items():
-        print(f"Generated [{host}] -> {cfg['PLUGIN_ID']}/")
+    for role, host in all_target_pairs():
+        dir_name, manifest_name, _ = get_target_names(role, host)
+        print(f"Generated [{role:9s} | {host:11s}] -> {dir_name}/ (name={manifest_name})")
     print("Generated [claude marketplace] -> .claude-plugin/marketplace.json")
     print("Generated [codex marketplace]  -> .agents/plugins/marketplace.json")
     return 0

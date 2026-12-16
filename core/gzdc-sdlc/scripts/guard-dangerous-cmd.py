@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for shell command tools: Guard destructive CLI/SQL/Git ops and shell bypasses into full/ or frozenPaths."""
+"""PreToolUse hook for shell command tools: Guard destructive CLI/SQL/Git ops, role boundaries, and shell bypasses into full/ or frozenPaths."""
 
 import json
 import os
@@ -8,6 +8,7 @@ import shlex
 import sys
 
 from _sdlc_utils import (
+    check_role_write_restriction,
     emit_pre_tool_decision,
     extract_tool_invocation,
     find_all_sdlc_roots,
@@ -17,6 +18,8 @@ from _sdlc_utils import (
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
+    resolve_role,
+    strip_leading_dot_slash,
 )
 
 DANGEROUS_PATTERNS = [
@@ -53,6 +56,13 @@ SHELL_WRITE_VERBS_RE = re.compile(
     r"(?:>>?|>\||\|\s*tee\b|\b(?:cp|mv|rm|touch|truncate|dd)\b|\bsed\s+[^\n;|&]*-i\b|\bperl\s+[^\n;|&]*-i\b|open\s*\([^)]*['\"][wa+])"
 )
 
+REDIRECT_TARGET_RE = re.compile(r"(?:^|[\s;|&])(?:\d?>>?|&>>?|>\|)\s*(?!&)([^\s;|&'\"`()]+)")
+TEE_TARGET_RE = re.compile(r"\|\s*tee\s+(?:-[a-zA-Z]+\s+)*([^\s;|&'\"`()-][^\s;|&'\"`()]*)")
+PRD_EXEC_RE = re.compile(
+    r"\b(?:kubectl\s+apply|helm\s+(?:install|upgrade)|docker(?:\s+compose|-compose)\s+[^\n;|&]*\bup\b|(?:sh|bash|zsh)\s+)[^\n;|&]*_sdlc/deploy/infra/prd(?:/|\b)",
+    re.IGNORECASE,
+)
+
 
 def extract_candidate_tokens(cmd: str) -> list[str]:
     try:
@@ -73,16 +83,86 @@ def extract_candidate_tokens(cmd: str) -> list[str]:
             if val:
                 cleaned.append(val)
 
-    for m in re.finditer(r">>?\s*([^\s;|&'\"`]+)", cmd):
+    for m in re.finditer(r">>?\s*(?!&)([^\s;|&'\"`]+)", cmd):
         cleaned.append(m.group(1))
     return cleaned
 
 
-def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str) -> list[str]:
+def extract_explicit_shell_write_targets(cmd: str) -> list[str]:
+    """Extract explicit file destinations of shell writes (redirects, tee, sed/perl -i, cp/mv/touch) without flagging 2>&1."""
+    targets: list[str] = []
+
+    for m in REDIRECT_TARGET_RE.finditer(cmd):
+        dest = m.group(1).strip("'\"")
+        if dest and dest != "/dev/null":
+            targets.append(dest)
+
+    for m in TEE_TARGET_RE.finditer(cmd):
+        dest = m.group(1).strip("'\"")
+        if dest and dest != "/dev/null":
+            targets.append(dest)
+
+    for seg in re.split(r"[;|&]+", cmd):
+        seg_str = seg.strip()
+        if not seg_str:
+            continue
+        try:
+            parts = shlex.split(seg_str, posix=True)
+        except Exception:
+            parts = seg_str.split()
+        if not parts:
+            continue
+
+        # Strip leading env assignments or sudo
+        idx = 0
+        while idx < len(parts) and ("=" in parts[idx] or parts[idx] == "sudo"):
+            idx += 1
+        if idx >= len(parts):
+            continue
+
+        verb = os.path.basename(parts[idx])
+        rest = [p for p in parts[idx + 1 :] if not p.startswith("-")]
+
+        if verb in ("cp", "mv") and len(rest) >= 2:
+            targets.append(rest[-1])
+        elif verb in ("touch", "truncate") and rest:
+            targets.extend(rest)
+        elif verb in ("sed", "perl") and any(
+            p == "-i" or p.startswith("-i") for p in parts[idx + 1 :]
+        ):
+            # Last positional token(s) after script expression are target file(s)
+            if len(rest) >= 2:
+                targets.extend(rest[1:])
+
+    return targets
+
+
+def resolve_rel_inside_root(root_norm: str, base_dir: str, raw_path: str) -> tuple[bool, str]:
+    """Return (is_inside_root, rel_posix). Handles both absolute paths and workspace-relative paths."""
+    if not raw_path or raw_path.startswith(("/dev/", "/tmp/", "/private/tmp/", "/var/folders/")):
+        return False, ""
+    abs_tok = (
+        os.path.abspath(raw_path)
+        if os.path.isabs(raw_path)
+        else (os.path.abspath(os.path.join(base_dir, raw_path)) if base_dir else "")
+    )
+    abs_posix = abs_tok.replace("\\", "/") if abs_tok else ""
+    if abs_posix and abs_posix.startswith(root_norm):
+        return True, abs_posix[len(root_norm) :]
+    return False, strip_leading_dot_slash(raw_path)
+
+
+def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, role: str) -> list[str]:
     base_dir = get_base_dir(payload)
     tokens = extract_candidate_tokens(cmd)
     has_write_intent = bool(SHELL_WRITE_VERBS_RE.search(cmd))
+    explicit_write_targets = extract_explicit_shell_write_targets(cmd) if role != "solo" else []
     reasons: list[str] = []
+
+    if role in ("developer", "qa-ops") and PRD_EXEC_RE.search(cmd):
+        reasons.append(
+            f"角色 `{role}` 尝试直接执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产发布须经人类 PO 批准）"
+        )
 
     for root in roots:
         manifest = load_manifest(root)
@@ -91,16 +171,9 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str) -> 
         root_norm = root.replace("\\", "/").rstrip("/") + "/"
 
         for tok in tokens:
-            abs_tok = (
-                os.path.abspath(tok)
-                if os.path.isabs(tok)
-                else (os.path.abspath(os.path.join(base_dir, tok)) if base_dir else "")
-            )
-            abs_posix = abs_tok.replace("\\", "/") if abs_tok else ""
-            if abs_posix and abs_posix.startswith(root_norm):
-                rel = abs_posix[len(root_norm) :]
-            else:
-                rel = tok.replace("\\", "/").lstrip("./")
+            _, rel = resolve_rel_inside_root(root_norm, base_dir, tok)
+            if not rel:
+                continue
 
             for fp in frozen_pats:
                 if matches_sdlc_pattern(rel, fp):
@@ -113,6 +186,14 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str) -> 
                         reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel}`)")
                         break
 
+        for wtarget in explicit_write_targets:
+            is_inside, rel_w = resolve_rel_inside_root(root_norm, base_dir, wtarget)
+            if not is_inside or not rel_w:
+                continue
+            role_err = check_role_write_restriction(role, rel_w)
+            if role_err:
+                reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
+
     return list(dict.fromkeys(reasons))
 
 
@@ -123,6 +204,7 @@ def main() -> None:
         payload = {}
 
     host = resolve_host(sys.argv, payload if isinstance(payload, dict) else {})
+    role = resolve_role(sys.argv)
     if not isinstance(payload, dict) or not payload:
         emit_pre_tool_decision(host, allow=True)
         return
@@ -145,7 +227,7 @@ def main() -> None:
         if re.search(pattern, cmd, re.IGNORECASE):
             matched_labels.append(label)
 
-    matched_labels.extend(check_workspace_path_bypasses(payload, roots, cmd))
+    matched_labels.extend(check_workspace_path_bypasses(payload, roots, cmd, role))
 
     if matched_labels:
         summary = "、".join(dict.fromkeys(matched_labels))
@@ -153,7 +235,7 @@ def main() -> None:
             host,
             allow=False,
             reason=(
-                f"[gzdc-sdlc] 检测到受保护路径操作或高危命令（{summary}）。"
+                f"[gzdc-sdlc] 检测到受保护路径操作、角色越界或高危命令（{summary}）。"
                 "按团队流程红线，执行前必须明确告知影响范围并获得用户显式批准。"
             ),
         )

@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.1 · OpenAI Codex 版)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.2 · OpenAI Codex · 单兵全栈版 · solo)
 
 本文档按研发时间线，展示 `gzdc-sdlc-codex` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 

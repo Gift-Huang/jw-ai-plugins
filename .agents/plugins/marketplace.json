@@ -15,6 +15,42 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Developer Tools"
+    },
+    {
+      "name": "gzdc-sdlc-techlead-codex",
+      "source": {
+        "source": "local",
+        "path": "./gzdc-sdlc-TechLead-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "gzdc-sdlc-developer-codex",
+      "source": {
+        "source": "local",
+        "path": "./gzdc-sdlc-Developer-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "gzdc-sdlc-qaops-codex",
+      "source": {
+        "source": "local",
+        "path": "./gzdc-sdlc-QaOps-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
     }
   ]
 }

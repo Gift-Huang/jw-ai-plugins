@@ -5,6 +5,18 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-16
+
+### Added
+- **新增 Qwen Code 平台原生支持**：`scripts/build_targets.py` 与 Python Hooks 新增 `--host qwen` 支持，输出带 `qwen-extension.json`（含 `${extensionPath}` 生命周期 Hooks）、只读工具隔离 Subagents 与 `.qwen/settings.json` Outline MCP 指引的 `gzdc-sdlc-qwen` 扩展包。
+- **新增 1 Human PO + 3 Agents 团队角色隔离插件矩阵（共 4 角色 × 4 平台 = 16 个构建包）**：
+  - `gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}`：`@Tech-Lead`（PM + 架构师）专用，Hook 硬门禁禁止直接修改业务源码与单测。
+  - `gzdc-sdlc-Developer-{antigravity,claude,codex,qwen}`：`@Developer`（开发 + 自测）专用，Hook 禁止篡改 `_sdlc/design/` 原型、项目基线及 `prd` 生产部署，提测推进至 `🔵 待验收`。
+  - `gzdc-sdlc-QaOps-{antigravity,claude,codex,qwen}`：`@QA-Ops`（独立审查 + 测试服实测）专用，Hook 全局锁定业务代码、原型与部署脚本只读（仅允许更新 `sprint{x.y.z}.md` 验收状态），彻底落实运动员/裁判员物理隔离。
+  - 所有角色内置串行 `git pull -> 执行职责 -> git commit & git push` 接力规范，并支持 `GZDC_SDLC_ROLE` 环境变量动态覆盖。
+- **Scrum 六态流转与 `gzdc-sdlc-qa` 验收技能**：Sprint 任务状态新增 `🔵 待验收` 提测交接态；新增 `gzdc-sdlc-qa` 独立 `git diff` 审查、测试服部署实测与「二合一验收报告」标准作业流程。
+- 更新 `.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json` 与根目录 `README.md` 四端四角色双源安装指南。
+
 ## [2.1.0] - 2026-12-16
 
 ### Added

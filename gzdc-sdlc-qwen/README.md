@@ -1,0 +1,92 @@
+# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.2.0)
+
+面向 **Qwen Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
+
+---
+
+## 一、角色职责与硬门禁边界
+
+## 当前角色定位：单兵全栈模式（`solo`）
+
+- 适用于 **1 名开发者 + AI 全流程辅助开发**：当前 Agent 同时承担需求对齐、HTML 原型设计、Sprint 任务管理、代码与增量脚本编写、独立验收自检与上线收口归档。
+- *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|qa-ops`。)*
+
+---
+
+## 二、项目 `_sdlc/` 统一三域目录结构
+
+启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
+
+```text
+<project-root>/
+└── _sdlc/
+    ├── README.md                            # 唯一详细事实源：项目画像、子项目矩阵(active/inactive)、环境表、托管模式
+    ├── manifest.json                        # 4 字段极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths）
+    ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
+    │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
+    │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
+    │   └── completed/                       # 已上线历史迭代归档
+    ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
+    │   └── <subproject>/
+    │       ├── index.html                   # 静态交互原型（链接 -> ./flow-*.html）
+    │       └── flow-refund.html             # （按需）流程图 HTML（链接 -> ← 返回 ./index.html）
+    └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
+        ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
+        └── infra/
+            ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
+            ├── local/                       # 本地环境编排
+            ├── dev/                         # 测试环境脚本
+            └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
+```
+
+> 完整的四层组件参考与端到端实战指南请见 **[`_doc/README.md`](./_doc/README.md)**。
+
+---
+
+## 三、本角色核心用法（支持「使用命令」与「AI 聊天」）
+
+| 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
+| :--- | :--- | :--- | :--- |
+| **项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
+| **产品原型与流程图先行** | `/gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |
+| **需求拆单与整 Sprint 开发** | `/gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 预检补齐所有未决「实施详情」后，按依赖一气呵成完成代码与测试并同步 6 态进度。 |
+| **数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
+| **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
+| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **独立审查、测试服实测与二合一报告** | `/gzdc-sdlc-qa` | `先 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 独立挑刺审查代码 + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |
+| **发版把关与上线三步收口** | `/gzdc-sdlc-archive`（核验：`@gzdc-release-gatekeeper`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档当前 Sprint、自动创建下一版本 `sprint{next}` 并终审。 |
+
+---
+
+## 四、怎样安装？
+
+## 前置要求
+
+- **Qwen Code**（`qwen` CLI）
+- **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
+
+> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QaOps` 版本，避免多角色门禁同时叠加）。
+
+## 一键安装（自动拷贝至 `~/.qwen/extensions/`，无需保留临时目录）
+
+### 从 GitHub 安装
+
+```bash
+git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
+```
+
+### 日常管理命令
+
+```bash
+qwen extensions disable gzdc-sdlc-qwen     # 临时停用（加 --scope=workspace 可仅当前工作区停用）
+qwen extensions enable gzdc-sdlc-qwen      # 重新启用
+qwen extensions uninstall gzdc-sdlc-qwen   # 卸载扩展
+```
+*(在 Qwen Code 交互界面内也可输入 `/extensions` 或 `/extensions list` 管理已安装扩展。)*

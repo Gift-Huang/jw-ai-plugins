@@ -1,6 +1,6 @@
-# 01 - 四层核心组件逐项详解 (v2.1 · Antigravity 版)
+# 01 - 四层核心组件逐项详解 (v2.2 · Antigravity · 单兵全栈版 · solo)
 
-本文档为 `gzdc-sdlc-antigravity` 插件内部 **Rules（7 条铁律）**、**Skills（7 个 SOP 技能 / 命令）**、**Subagents（3 个专职子智能体）** 和 **Hooks（4 个同步脚本）** 的唯一详细参考。
+本文档为 `gzdc-sdlc-antigravity` 插件内部 **Rules（7 条铁律 + 角色边界）**、**Skills（按角色裁剪的 SOP 技能）**、**Subagents（专职子智能体）** 和 **Hooks（4 个同步脚本，支持四端协议与四角色门禁）** 的唯一详细参考。
 
 ---
 
@@ -11,17 +11,18 @@
 
 ---
 
-## 二、标准作业程序层（`skills/` — 7 个 SOP 技能 / 命令）
+## 二、标准作业程序层（`skills/` — 核心 SOP 技能全集，角色版按职责裁剪打包）
 
-| Skill / 命令 | 核心职责 |
-| :--- | :--- |
-| **`gzdc-sdlc-init`** | 前置只读盘点 → 向用户询问确认不确定元数据、Scrum 托管方式（本地 vs Outline MCP）及老项目接入模式（`migrate` vs `_ref.md`）→ 落盘或转交 `gzdc-project-onboarder` |
-| **`gzdc-sdlc-migrate-outline`** | `/gzdc-sdlc-migrate-outline`：将本地 `_sdlc/scrum/` 全量页面无损迁入 Outline MCP，核验一致后清理本地旧文件并切换为 `_sdlc/scrum/_ref.md` |
-| **`gzdc-sdlc-scrum`** | 本地 `_sdlc/scrum/` 与 Outline MCP 双后端管理；前置锁死第 7 列「实施详情」与整 Sprint 预检连续编码（固定 7 列、5 态 Emoji、3 档优先级、纯数字十进制进位） |
-| **`gzdc-sdlc-design`** | `_sdlc/design/<subproject>/` 维护单文件内联、`file://` 本地双击直开的 `index.html` 与双向跳转的 `flow-*.html` |
-| **`gzdc-sdlc-db`** | `_sdlc/deploy/db/<db_id>/{full,delta/{x.y.z}}` 双轨管理（支持跨环境通用 `02_Seed.sql` 与分环境 `02_Seed_{env}.sql`，无库项目自动跳过） |
-| **`gzdc-sdlc-infra`** | `_sdlc/deploy/infra/{dockerfiles, local, dev, prd}` 基础设施归口，生产环境按需启用 `full/` + `delta/{x.y.z}/` |
-| **`gzdc-sdlc-archive`** | 正式上线三步收口：DB（含通用 Seed 多环境同步）与双轨 Infra 合流 `full/` → 迁出延期任务并归档 `sprint{x.y.z}`（本地或 Outline `completed`）→ 创建 `sprint{next}` 并同步 `README.md` / `manifest.json` / `_ref.md` |
+| Skill / 命令 | 打包角色 | 核心职责 |
+| :--- | :--- | :--- |
+| **`gzdc-sdlc-init`** | `solo`, `tech-lead` | 前置只读盘点 → 向用户询问确认不确定元数据、Scrum 托管方式（本地 vs Outline MCP）及老项目接入模式（`migrate` vs `_ref.md`）→ 落盘或转交 `gzdc-project-onboarder` |
+| **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `/gzdc-sdlc-migrate-outline`：将本地 `_sdlc/scrum/` 全量页面无损迁入 Outline MCP，核验一致后清理本地旧文件并切换为 `_sdlc/scrum/_ref.md` |
+| **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | 本地 `_sdlc/scrum/` 与 Outline MCP 双后端管理；前置锁死第 7 列「实施详情」与六态流转（固定 7 列、含 `🔵 待验收` 6 态 Emoji、3 档优先级、纯数字十进制进位） |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `_sdlc/design/<subproject>/` 维护单文件内联、`file://` 本地双击直开的 `index.html` 与双向跳转的 `flow-*.html` |
+| **`gzdc-sdlc-db`** | `solo`, `developer` | `_sdlc/deploy/db/<db_id>/{full,delta/{x.y.z}}` 双轨管理（支持跨环境通用 `02_Seed.sql` 与分环境 `02_Seed_{env}.sql`，无库项目自动跳过） |
+| **`gzdc-sdlc-infra`** | `solo`, `developer` | `_sdlc/deploy/infra/{dockerfiles, local, dev, prd}` 基础设施归口，生产环境按需启用 `full/` + `delta/{x.y.z}/` |
+| **`gzdc-sdlc-qa`** | `solo`, `qa-ops` | 独立审查 `git diff` + 部署测试环境（`dev`/`local`）实测 + 出具二合一验收报告，将 `🔵 待验收` 推进至 `✅ 已完成`（或打回 `🟡 进行中`），严禁直接修改业务源码 |
+| **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | 正式上线三步收口：DB（含通用 Seed 多环境同步）与双轨 Infra 合流 `full/` → 迁出延期任务并归档 `sprint{x.y.z}`（本地或 Outline `completed`）→ 创建 `sprint{next}` 并同步 `README.md` / `manifest.json` / `_ref.md` |
 
 ---
 
@@ -41,7 +42,8 @@
 - **`session-context.py` (`SessionStart`)**：无 `_sdlc/` 时提示静默待命；有 `_sdlc/` 时注入当前基准版本、活跃/冻结子项目、活跃迭代状态（自动区分本地 `sprint{x.y.z}.md` 与 Outline `_ref.md`，并告警非纯数字命名或 `_ref.md` 下的双源残留）。
 - **`guard-sdlc-paths.py` (`PreToolUse` — 读写、补丁与搜索工具)**：
   - `--mode read`：拦截对 `frozenPaths` 冻结子项目的读取与检索；
-  - `--mode write`：拦截写入冻结子项目、拦截在含 `_ref.md`（`external_ref` 或 `outline`）目录内双写实体文件、保护内外部 `deploy/**/full/`（首次初始化仅含注释头的占位文件自动免弹窗放行）。
+  - `--mode write`：拦截写入冻结子项目、拦截在含 `_ref.md`（`external_ref` 或 `outline`）目录内双写实体文件、保护内外部 `deploy/**/full/`（首次初始化仅含注释头的占位文件自动免弹窗放行）；
+  - **四角色写隔离（`--role` / `GZDC_SDLC_ROLE`）**：`tech-lead` 禁止写业务源码/单测；`developer` 禁止篡改 `_sdlc/{README.md,manifest.json,design/**}` 及归档/路线图；`qa-ops` 业务源码、`design/`、`deploy/` 全局强制只读（仅允许更新 `sprint*.md` 验收状态）。
 - **`guard-dangerous-cmd.py` (`PreToolUse` — `run_command`)**：
   - **仅在已启用 `_sdlc/` 的工作区激活**（非 `_sdlc/` 仓库完全静默放行）；
   - 拦截 9 类高危命令（`rm -rf`、`kubectl delete`、`helm uninstall`、云资源删除、`DROP`、含免 `TABLE` 的 `TRUNCATE`、Docker 清理、`git reset --hard` / `clean -f` / `push --force`）；

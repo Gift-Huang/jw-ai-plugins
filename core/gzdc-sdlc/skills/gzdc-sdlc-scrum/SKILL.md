@@ -5,7 +5,8 @@ description: >-
   Outline documents (https://github.com/outline/outline via Outline MCP when _sdlc/scrum/_ref.md exists).
   Enforces Task-First verification, upfront clarification to lock concrete '实施详情' (Implementation Details)
   before coding, pre-flight auditing of all tasks for uninterrupted whole-sprint batch execution, pure numeric
-  {x.y.z} base-10 versioning, fixed 7-column tables, and permanently locked task IDs.
+  {x.y.z} base-10 versioning, fixed 7-column tables, 6-state lifecycle (including '🔵 待验收' for multi-role QA handoff),
+  and permanently locked task IDs.
   Use whenever adding tasks, starting single-task or whole-sprint coding, updating task status, or planning sprints.
 ---
 
@@ -37,7 +38,10 @@ description: >-
    - 若发现有部分 Tasks 的 `实施详情` 缺失具体信息或含未决项，**在动工写任何业务代码前，针对这些缺失的 Tasks 逐个向用户询问确认**（涉及 UI 原型的按 `gzdc-sdlc-design` 先输出并请用户确认原型），将用户拍板的确定方案全部回填锁定至各自 Task 的 `实施详情` 列。
 3. **第 3 步：整 Sprint 连续自治编码与测试**
    - 一旦本 Sprint 所有待办 Task 的 `实施详情` 均已 100% 确定，按架构依赖顺序（如 DB 增量脚本 → 后端契约与服务 → 各前端/客户端 → 单测与构建校验）**连续完成整个 Sprint 的全部 Tasks**；
-   - 每推进一个 Task 实时同步其状态（`⚪ 待开始` → `🟡 进行中` → `✅ 已完成`），**编码全过程严禁再因方案细节停下打断用户**（仅触发删库、写 `full/` 基线等安全红线除外）。
+   - 每推进一个 Task 实时同步其状态：
+     - **单兵全栈模式（`solo`）**：`⚪ 待开始` → `🟡 进行中` → `✅ 已完成`（亦可按需经 `🔵 待验收` 执行独立 `gzdc-sdlc-qa` 验收）；
+     - **多角色接力模式（`TechLead` / `Developer` / `QaOps`）**：开工前必先 **`git pull`**；`@Tech-Lead` 锁死「实施详情」与 HTML 原型后置为 `⚪ 待开始` 并 **`git push`** 派单；`@Developer` `git pull` 后置为 `🟡 进行中`，完成代码与本地编译/Lint/单测全绿后置为 **`🔵 待验收`** 并 **`git push`** 通知 `@QA-Ops`（严禁越权自评为 `✅ 已完成`）；`@QA-Ops` `git pull` 独立审查与测试服实测通过后才置为 **`✅ 已完成`**（未通过退回 `🟡 进行中`）并 **`git push`**。
+   - **编码全过程严禁再因方案细节停下打断用户**（仅触发删库、写 `full/` 基线等安全红线，或 `@Developer` 发现上游契约矛盾需退回 `@Tech-Lead` 澄清除外）。
    - *(注：若用户明确指定“只做某一个 `Task ID`”，则仅对该指定 Task 执行预检补齐与编码。)*
 
 ---
@@ -60,7 +64,7 @@ description: >-
    - **任务名称**：一句话清晰概括任务目标。
    - **子项目**：取自 `_sdlc/README.md` 注册的活跃子项目 ID（单体根项目填其注册 ID 如 `app`；跨端用 `+` 连接如 `server+admin`；全局填 `_global`）；严禁排入 `inactive` 冻结子项目。
    - **优先级**：`🔥 紧急` / `🔷 正常` / `🔽 较低`。
-   - **状态**：`📥 待排期`（仅 `Backlog` 未排期任务使用） / `⚪ 待开始` / `🟡 进行中` / `✅ 已完成` / `🟢 已上线`。
+   - **状态**（固定 6 态）：`📥 待排期`（仅 `Backlog` 未排期任务使用） / `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`（开发自测全绿提测态） / `✅ 已完成`（验收通过） / `🟢 已上线`。
    - **实施详情**（进入 `🟡 进行中` 前必须具体且零未决项，按实际涉及面分 `1. 2. 3.` 编号写实，严禁一句空泛口号）：
      1. **原型/流程引用**：涉及 UI 或复杂状态机时，指向已确认的 `_sdlc/design/<子项目>/index.html` 或 `flow-*.html`；
      2. **数据与契约变更**：具体 DB 表/字段、`delta/{x.y.z}/` 脚本及跨端 API 请求/响应字段变更；

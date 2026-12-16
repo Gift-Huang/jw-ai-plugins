@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: Guard frozen subprojects (read & write), _ref.md split-brain writes, and DB/Infra full/ baselines."""
+"""PreToolUse hook: Guard frozen subprojects (read & write), _ref.md split-brain writes, role write isolation, and DB/Infra full/ baselines."""
 
 import json
 import os
@@ -8,6 +8,7 @@ import sys
 from typing import Optional
 
 from _sdlc_utils import (
+    check_role_write_restriction,
     emit_pre_tool_decision,
     extract_tool_invocation,
     get_frozen_patterns,
@@ -15,10 +16,11 @@ from _sdlc_utils import (
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
+    resolve_role,
     resolve_target_root_and_rel,
 )
 
-WRITE_PATH_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file")
+WRITE_PATH_KEYS = ("Path", "TargetFile", "file_path", "absolute_path", "path", "target_file")
 READ_PATH_KEYS = (
     "Path",
     "TargetFile",
@@ -26,6 +28,9 @@ READ_PATH_KEYS = (
     "SearchDirectory",
     "DirectoryPath",
     "file_path",
+    "absolute_path",
+    "dir_path",
+    "directory",
     "path",
     "target_file",
 )
@@ -183,6 +188,7 @@ def main() -> None:
         payload = {}
 
     host = resolve_host(sys.argv, payload if isinstance(payload, dict) else {})
+    role = resolve_role(sys.argv)
     if not isinstance(payload, dict) or not payload:
         emit_pre_tool_decision(host, allow=True)
         return
@@ -230,7 +236,13 @@ def main() -> None:
             )
             return
 
-        # 3. Protect DB / Infra full/ baseline directories (exempting initial comment-only bootstrap stubs)
+        # 3. Role-based write isolation (TechLead / Developer / QaOps separation of duties)
+        role_reason = check_role_write_restriction(role, rel_posix)
+        if role_reason:
+            emit_pre_tool_decision(host, allow=False, reason=role_reason)
+            return
+
+        # 4. Protect DB / Infra full/ baseline directories (exempting initial comment-only bootstrap stubs)
         protected_patterns = get_protected_full_patterns(manifest)
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):

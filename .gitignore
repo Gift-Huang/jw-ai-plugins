@@ -29,3 +29,4 @@ venv/
 .agents/mcp_config.json
 .mcp.json
 .codex/config.toml
+.qwen/settings.json
