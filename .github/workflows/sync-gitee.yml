@@ -2,39 +2,71 @@ name: Sync to Gitee
 
 on:
   push:
-    branches: ["**"]
-    tags: ["**"]
-  delete:
+    branches:
+      - main
+    tags:
+      - "*"
   workflow_dispatch:
 
-jobs:
-  mirror-to-gitee:
-    runs-on: ubuntu-latest
-    env:
-      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-      GITEE_USERNAME: ${{ vars.GITEE_USERNAME || 'jackyaiwu' }}
-      GITEE_REPO_URL: ${{ vars.GITEE_REPO_URL || 'https://gitee.com/jackyaiwu/jw-ai-plugins-private.git' }}
-    if: ${{ env.GITEE_TOKEN != '' }}
+permissions:
+  contents: read
 
+concurrency:
+  group: sync-gitee-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-gitee:
+    if: vars.GITEE_SYNC_REPO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout full Git history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Mirror branches and tags to Gitee
+      - name: Push branches and tags to Gitee (SSH 443 with port 22 fallback)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.GITEE_SYNC_SSH_KEY }}
+          TARGET_REPO: ${{ vars.GITEE_SYNC_REPO }}
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
         run: |
-          ASKPASS_SCRIPT="$(mktemp)"
-          chmod 700 "$ASKPASS_SCRIPT"
-          cat > "$ASKPASS_SCRIPT" <<'EOF'
-          #!/bin/sh
-          case "$1" in
-            *Username*) printf '%s\n' "$GITEE_USERNAME" ;;
-            *Password*) printf '%s\n' "$GITEE_TOKEN" ;;
-          esac
-          EOF
-          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
-          export GIT_TERMINAL_PROMPT=0
-          export GIT_ASKPASS="$ASKPASS_SCRIPT"
-          git update-ref -d refs/remotes/origin/HEAD 2>/dev/null || true
-          git push --prune "$GITEE_REPO_URL" "+refs/remotes/origin/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
+          set -euo pipefail
+          if [ -z "$SSH_PRIVATE_KEY" ]; then
+            echo "::error::Missing GITEE_SYNC_SSH_KEY secret."
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          git remote add gitee-443 "ssh://git@ssh.gitee.com:443/${TARGET_REPO}.git"
+          git remote add gitee-22 "git@gitee.com:${TARGET_REPO}.git"
+
+          push_with_retry() {
+            local refspec="$1"
+            for attempt in 1 2 3; do
+              echo "Pushing $refspec via ssh.gitee.com:443 (attempt $attempt)..."
+              if git push --force --progress gitee-443 "$refspec"; then
+                return 0
+              fi
+              echo "Port 443 failed, falling back to gitee.com:22 (attempt $attempt)..."
+              if git push --force --progress gitee-22 "$refspec"; then
+                return 0
+              fi
+              sleep 5
+            done
+            return 1
+          }
+
+          push_with_retry "refs/remotes/origin/main:refs/heads/main"
+
+          TAGS=$(git tag -l)
+          if [ -n "$TAGS" ]; then
+            for tag in $TAGS; do
+              push_with_retry "refs/tags/${tag}:refs/tags/${tag}"
+            done
+          fi
