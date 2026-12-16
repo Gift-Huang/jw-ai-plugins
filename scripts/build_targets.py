@@ -22,7 +22,6 @@ import re
 import shutil
 import sys
 import tempfile
-import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
@@ -770,11 +769,9 @@ agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdl
 
 ### 从 Gitee 国内镜像安装
 
-```bash
-# 公开仓库直链安装
-agy plugin install https://gitee.com/jackyaiwu/jw-ai-plugins/raw/main/dist/gzdc-sdlc-antigravity.zip
+> 注：`agy plugin install <URL>` 目前官方 CLI 仅支持 `github.com` 域名，从 Gitee 安装请执行以下一条命令（`agy` 会将插件完整安装至全局配置目录，自动清理临时目录不影响使用）：
 
-# 或通过 Git 协议一条命令安装（兼容私有仓权限与 Gitee 外链限制）
+```bash
 git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
 ```
 
@@ -925,26 +922,6 @@ def build_marketplaces(root_dir: Path) -> None:
     )
 
 
-def build_antigravity_zip(output_root: Path) -> None:
-    """Build deterministic dist/gzdc-sdlc-antigravity.zip for non-GitHub URL hosts (e.g. Gitee)."""
-    src_dir = output_root / "gzdc-sdlc-antigravity"
-    dist_dir = output_root / "dist"
-    dist_dir.mkdir(parents=True, exist_ok=True)
-    zip_path = dist_dir / "gzdc-sdlc-antigravity.zip"
-
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for file_path in sorted(src_dir.rglob("*")):
-            if not file_path.is_file() or file_path.name.endswith((".pyc", ".DS_Store")):
-                continue
-            rel_arc = file_path.relative_to(output_root).as_posix()
-            info = zipfile.ZipInfo(filename=rel_arc, date_time=(2026, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.create_system = 3  # Unix
-            mode = 0o100755 if file_path.suffix == ".py" else 0o100644
-            info.external_attr = mode << 16
-            zf.writestr(info, file_path.read_bytes())
-
-
 def generate_into(output_root: Path) -> None:
     for host, cfg in HOST_CONFIGS.items():
         target_dir = output_root / cfg["PLUGIN_ID"]
@@ -965,7 +942,6 @@ def generate_into(output_root: Path) -> None:
         build_host_readme(target_dir, host)
 
     build_marketplaces(output_root)
-    build_antigravity_zip(output_root)
 
 
 def dirs_match(dir_a: Path, dir_b: Path) -> list[str]:
@@ -999,9 +975,6 @@ def check_targets() -> int:
         all_diffs.extend(
             dirs_match(REPO_ROOT / ".agents" / "plugins", tmp_root / ".agents" / "plugins")
         )
-        all_diffs.extend(
-            dirs_match(REPO_ROOT / "dist", tmp_root / "dist")
-        )
         if all_diffs:
             print("Target directories are out of sync with core/gzdc-sdlc/:", file=sys.stderr)
             for d in all_diffs:
@@ -1029,7 +1002,6 @@ def main() -> int:
         print(f"Generated [{host}] -> {cfg['PLUGIN_ID']}/")
     print("Generated [claude marketplace] -> .claude-plugin/marketplace.json")
     print("Generated [codex marketplace]  -> .agents/plugins/marketplace.json")
-    print("Generated [antigravity zip]    -> dist/gzdc-sdlc-antigravity.zip")
     return 0
 
 

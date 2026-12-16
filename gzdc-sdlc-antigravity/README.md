@@ -52,11 +52,9 @@ agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdl
 
 ### 从 Gitee 国内镜像安装
 
-```bash
-# 公开仓库直链安装
-agy plugin install https://gitee.com/jackyaiwu/jw-ai-plugins/raw/main/dist/gzdc-sdlc-antigravity.zip
+> 注：`agy plugin install <URL>` 目前官方 CLI 仅支持 `github.com` 域名，从 Gitee 安装请执行以下一条命令（`agy` 会将插件完整安装至全局配置目录，自动清理临时目录不影响使用）：
 
-# 或通过 Git 协议一条命令安装（兼容私有仓权限与 Gitee 外链限制）
+```bash
 git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
 ```
 
