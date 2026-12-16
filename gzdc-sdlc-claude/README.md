@@ -1,14 +1,21 @@
 # GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` v2.1.0)
 
-面向 **Claude Code**、走**极致精简路线且原生适配多子项目（Monorepo）与单体项目**的研发全生命周期（SDLC）治理插件。
-
-- **非启用仓库静默待命**：无 `_sdlc/` 目录的普通项目下，规则与所有 Hook 自动静默，零干扰。
-- **零形式主义文档**：不干涉编程语言规范，不强制写架构图、部署文档或报告文档，只管最核心三件事——**`scrum/`**（本地或 Outline MCP）、**`design/`**（`file://` 离线纯 HTML 原型与双向内链流程图）、**`deploy/`**（`db/` + `infra/` 双轨保护）。
-- **先问清再落盘**：初始化先只读盘点并向用户确认不确定参数；老项目支持选择**标准迁移（`migrate`）**或 **`_ref.md` 原位引用（`external_ref`）**。
+面向 **Claude Code** 的极简研发全生命周期治理（SDLC）插件，为 AI 辅助开发统一 **产品原型、迭代管理、部署管理** 三大标准。
 
 ---
 
-## 目标项目极简 `_sdlc/` 目录结构
+## 一、这个插件主要做什么？
+
+- **统一迭代管理标准（Task-First）**：改码前先在 `sprint{x.y.z}`（支持本地 Markdown 或 Outline MCP 云端双后端）落盘任务并敲定无歧义的「实施详情」，支持整 Sprint 连续自治编码、途中零追问。
+- **统一产品原型标准（纯 HTML 离线直开）**：改界面或复杂业务流前，先产出 100% 兼容 `file://` 本地双击直开的 `index.html` 交互原型与双向内链 `flow-*.html` 流程图，确认后再写业务代码。
+- **统一部署管理标准（DB + Infra 双轨基线）**：数据库脚本与容器/K8s 部署配置按环境规范管理 `full/`（生产基线）与 `delta/{x.y.z}/`（版本增量），上线后一键合流归档。
+- **内置硬门禁且普通项目零干扰**：无 `_sdlc/` 目录的普通项目自动静默待命；已启用项目自动拦截冻结子项目读写、`full/` 基线误改、`_ref.md` 双写及 `rm -rf` / `DROP` / `TRUNCATE` / `git push --force` 等高危命令。
+
+---
+
+## 二、具体会在项目中发生什么？（`_sdlc/` 目录结构）
+
+启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
 
 ```text
 <project-root>/
@@ -37,6 +44,20 @@
 
 ---
 
+## 三、具体怎样用？（常用指令与命令）
+
+| 研发阶段 | 直接对 AI 发送的指令 / 命令 |
+| :--- | :--- |
+| **1. 初始化 / 老项目接入** | `按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录` |
+| **2. 整 Sprint 连续开发** | `开始开发当前 sprint 的所有待办任务` |
+| **3. 本地 Scrum 迁移至 Outline** | `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline` |
+| **4. 提交前交付物合规自检** | `请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物是否已落实` |
+| **5. 发版把关与上线三步收口** | `当前版本已正式上线，请执行发版收口并由 gzdc-release-gatekeeper 核验` |
+
+---
+
+## 四、怎样安装？
+
 ## 前置要求
 
 - **Claude Code**
@@ -64,10 +85,3 @@ claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && c
 claude plugin list                          # 查看已安装插件
 claude plugin uninstall gzdc-sdlc-claude    # 卸载插件
 ```
-
-## 常用一键 Prompt
-
-- **初始化 / 老项目接入**：`按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录`
-- **本地 Scrum 迁移至 Outline**：`/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline`
-- **提交前合规自检**：`请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物是否已落实`
-- **上线三步收口归档**：`当前版本已正式上线，请执行发版收口并由 gzdc-release-gatekeeper 核验`
