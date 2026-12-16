@@ -1,5 +1,7 @@
 """End-to-end unit tests for multi-host & multi-role gzdc-sdlc targets (Antigravity, Claude Code, Codex, Qwen Code)."""
 
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
