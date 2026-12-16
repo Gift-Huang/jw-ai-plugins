@@ -44,13 +44,19 @@
 
 ## 一键安装（无需 `git clone`）
 
-在终端直接执行以下**一条命令**（自动添加本仓库 Marketplace 并安装插件）：
+### 从 GitHub 安装
 
 ```bash
 claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
 ```
 
-*(若已在 Claude Code 交互会话中，也可直接输入：`/plugin marketplace add jackyaiwu/jw-ai-plugins` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
+### 从 Gitee 国内镜像安装
+
+```bash
+claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
+```
+
+*(若已在 Claude Code 交互会话中，也可直接输入 `/plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
 
 ### 日常管理命令
 

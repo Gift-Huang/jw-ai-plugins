@@ -3,41 +3,60 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
-面向 **Google Antigravity**、**Claude Code** 与 **OpenAI Codex** 的开箱即用 AI Agent 插件源——无需手工下载或克隆代码，**一条命令即可将插件安装进你的 AI 编程工具**。
+面向 **Google Antigravity**、**Claude Code** 与 **OpenAI Codex** 的开箱即用 AI Agent 插件源——同时支持 **GitHub** 与 **Gitee（国内镜像自动同步）**，**一条命令即可将插件安装进你的 AI 编程工具**。
 
-> **唯一环境依赖**：本机已安装 **Python 3.9+**（安全门禁 Hook 仅使用 Python 标准库，无需安装任何第三方依赖）。
+> **唯一环境依赖**：本机已安装 **Python 3.9+**（安全门禁 Hook 仅使用 Python 标准库，无需安装任何第三方包）。
 
 ---
 
-## 一条命令安装（无需 `git clone`）
+## 一条命令安装（支持 GitHub 与 Gitee 双源）
 
-根据你正在使用的 AI 工具，复制对应的一条终端命令执行即可完成全局安装：
+根据你正在使用的 AI 工具和网络环境，复制对应的一条终端命令执行即可完成全局安装：
 
 ### 1. Google Antigravity
 
-```bash
-agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
-```
+- **从 GitHub 安装**：
+  ```bash
+  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
+  ```
+- **从 Gitee（国内镜像）安装**：
+  ```bash
+  # 方式 A：公开仓库直链安装（基于内置 zip 分发包）
+  agy plugin install https://gitee.com/jackyaiwu/jw-ai-plugins/raw/main/dist/gzdc-sdlc-antigravity.zip
 
-- 查看 / 卸载：`agy plugin list` · `agy plugin uninstall gzdc-sdlc-antigravity`
+  # 方式 B：Git 协议一条命令安装（私有仓权限或 Gitee 外链风控时推荐）
+  git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
+  ```
+- **查看 / 卸载**：`agy plugin list` · `agy plugin uninstall gzdc-sdlc-antigravity`
+
+---
 
 ### 2. Claude Code
 
-```bash
-claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
-```
+- **从 GitHub 安装**：
+  ```bash
+  claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
+  ```
+- **从 Gitee（国内镜像）安装**：
+  ```bash
+  claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
+  ```
+  *(若已在 Claude Code 对话界面内，也可直接依次输入 `/plugin marketplace add <上方源地址>` 和 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
+- **查看 / 卸载**：`claude plugin list` · `claude plugin uninstall gzdc-sdlc-claude`
 
-*(若已在 Claude Code 对话界面内，也可直接依次输入 `/plugin marketplace add jackyaiwu/jw-ai-plugins` 和 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
-
-- 查看 / 卸载：`claude plugin list` · `claude plugin uninstall gzdc-sdlc-claude`
+---
 
 ### 3. OpenAI Codex
 
-```bash
-codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
-```
-
-- 查看 / 更新 / 卸载：`codex plugin list` · `codex plugin marketplace upgrade` · `codex plugin remove gzdc-sdlc-codex@jw-ai-plugins`
+- **从 GitHub 安装**：
+  ```bash
+  codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
+  ```
+- **从 Gitee（国内镜像）安装**：
+  ```bash
+  codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
+  ```
+- **查看 / 更新 / 卸载**：`codex plugin list` · `codex plugin marketplace upgrade` · `codex plugin remove gzdc-sdlc-codex@jw-ai-plugins`
 
 ---
 

@@ -42,12 +42,22 @@
 - **Google Antigravity**（`agy` CLI 或 Antigravity App / IDE）
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-## 一键安装（无需 `git clone`）
+## 一键安装（无需手工保留源码）
 
-在终端直接执行以下**一条命令**即可从 GitHub 安装并启用插件：
+### 从 GitHub 安装
 
 ```bash
 agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+# 公开仓库直链安装
+agy plugin install https://gitee.com/jackyaiwu/jw-ai-plugins/raw/main/dist/gzdc-sdlc-antigravity.zip
+
+# 或通过 Git 协议一条命令安装（兼容私有仓权限与 Gitee 外链限制）
+git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
 ```
 
 ### 日常管理命令

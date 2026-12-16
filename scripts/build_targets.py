@@ -22,6 +22,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
@@ -759,12 +760,22 @@ def build_host_readme(target_dir: Path, host: str) -> None:
 - **Google Antigravity**（`agy` CLI 或 Antigravity App / IDE）
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-## 一键安装（无需 `git clone`）
+## 一键安装（无需手工保留源码）
 
-在终端直接执行以下**一条命令**即可从 GitHub 安装并启用插件：
+### 从 GitHub 安装
 
 ```bash
 agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+# 公开仓库直链安装
+agy plugin install https://gitee.com/jackyaiwu/jw-ai-plugins/raw/main/dist/gzdc-sdlc-antigravity.zip
+
+# 或通过 Git 协议一条命令安装（兼容私有仓权限与 Gitee 外链限制）
+git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
 ```
 
 ### 日常管理命令
@@ -783,13 +794,19 @@ agy plugin uninstall gzdc-sdlc-antigravity  # 卸载插件
 
 ## 一键安装（无需 `git clone`）
 
-在终端直接执行以下**一条命令**（自动添加本仓库 Marketplace 并安装插件）：
+### 从 GitHub 安装
 
 ```bash
 claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
 ```
 
-*(若已在 Claude Code 交互会话中，也可直接输入：`/plugin marketplace add jackyaiwu/jw-ai-plugins` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
+### 从 Gitee 国内镜像安装
+
+```bash
+claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
+```
+
+*(若已在 Claude Code 交互会话中，也可直接输入 `/plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
 
 ### 日常管理命令
 
@@ -805,10 +822,16 @@ claude plugin uninstall gzdc-sdlc-claude    # 卸载插件
 
 ## 一键安装（无需 `git clone`）
 
-在终端直接执行以下**一条命令**（自动注册本仓库 Marketplace 并安装插件）：
+### 从 GitHub 安装
 
 ```bash
 codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
+```
+
+### 从 Gitee 国内镜像安装
+
+```bash
+codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
 ```
 
 ### 日常管理命令
@@ -902,6 +925,26 @@ def build_marketplaces(root_dir: Path) -> None:
     )
 
 
+def build_antigravity_zip(output_root: Path) -> None:
+    """Build deterministic dist/gzdc-sdlc-antigravity.zip for non-GitHub URL hosts (e.g. Gitee)."""
+    src_dir = output_root / "gzdc-sdlc-antigravity"
+    dist_dir = output_root / "dist"
+    dist_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = dist_dir / "gzdc-sdlc-antigravity.zip"
+
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(src_dir.rglob("*")):
+            if not file_path.is_file() or file_path.name.endswith((".pyc", ".DS_Store")):
+                continue
+            rel_arc = file_path.relative_to(output_root).as_posix()
+            info = zipfile.ZipInfo(filename=rel_arc, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix
+            mode = 0o100755 if file_path.suffix == ".py" else 0o100644
+            info.external_attr = mode << 16
+            zf.writestr(info, file_path.read_bytes())
+
+
 def generate_into(output_root: Path) -> None:
     for host, cfg in HOST_CONFIGS.items():
         target_dir = output_root / cfg["PLUGIN_ID"]
@@ -922,6 +965,7 @@ def generate_into(output_root: Path) -> None:
         build_host_readme(target_dir, host)
 
     build_marketplaces(output_root)
+    build_antigravity_zip(output_root)
 
 
 def dirs_match(dir_a: Path, dir_b: Path) -> list[str]:
@@ -955,6 +999,9 @@ def check_targets() -> int:
         all_diffs.extend(
             dirs_match(REPO_ROOT / ".agents" / "plugins", tmp_root / ".agents" / "plugins")
         )
+        all_diffs.extend(
+            dirs_match(REPO_ROOT / "dist", tmp_root / "dist")
+        )
         if all_diffs:
             print("Target directories are out of sync with core/gzdc-sdlc/:", file=sys.stderr)
             for d in all_diffs:
@@ -982,6 +1029,7 @@ def main() -> int:
         print(f"Generated [{host}] -> {cfg['PLUGIN_ID']}/")
     print("Generated [claude marketplace] -> .claude-plugin/marketplace.json")
     print("Generated [codex marketplace]  -> .agents/plugins/marketplace.json")
+    print("Generated [antigravity zip]    -> dist/gzdc-sdlc-antigravity.zip")
     return 0
 
 
