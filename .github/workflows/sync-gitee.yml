@@ -1,0 +1,40 @@
+name: Sync to Gitee
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  delete:
+  workflow_dispatch:
+
+jobs:
+  mirror-to-gitee:
+    runs-on: ubuntu-latest
+    env:
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+      GITEE_USERNAME: ${{ vars.GITEE_USERNAME || 'jackyaiwu' }}
+      GITEE_REPO_URL: ${{ vars.GITEE_REPO_URL || 'https://gitee.com/jackyaiwu/jw-ai-plugins-private.git' }}
+    if: ${{ env.GITEE_TOKEN != '' }}
+
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mirror branches and tags to Gitee
+        run: |
+          ASKPASS_SCRIPT="$(mktemp)"
+          chmod 700 "$ASKPASS_SCRIPT"
+          cat > "$ASKPASS_SCRIPT" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "$GITEE_USERNAME" ;;
+            *Password*) printf '%s\n' "$GITEE_TOKEN" ;;
+          esac
+          EOF
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_ASKPASS="$ASKPASS_SCRIPT"
+          git update-ref -d refs/remotes/origin/HEAD 2>/dev/null || true
+          git push --prune "$GITEE_REPO_URL" "+refs/remotes/origin/*:refs/heads/*" "+refs/tags/*:refs/tags/*"

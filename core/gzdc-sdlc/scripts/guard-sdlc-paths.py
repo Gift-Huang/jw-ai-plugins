@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""PreToolUse hook: Guard frozen subprojects (read & write), _ref.md split-brain writes, and DB/Infra full/ baselines."""
+
+import json
+import os
+import re
+import sys
+from typing import Optional
+
+from _sdlc_utils import (
+    emit_pre_tool_decision,
+    extract_tool_invocation,
+    get_frozen_patterns,
+    get_protected_full_patterns,
+    load_manifest,
+    matches_sdlc_pattern,
+    resolve_host,
+    resolve_target_root_and_rel,
+)
+
+WRITE_PATH_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file")
+READ_PATH_KEYS = (
+    "Path",
+    "TargetFile",
+    "SearchPath",
+    "SearchDirectory",
+    "DirectoryPath",
+    "file_path",
+    "path",
+    "target_file",
+)
+
+SUBSTANTIVE_STMT_RE = re.compile(
+    r"^\s*(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE|GRANT|REVOKE|BEGIN|COMMIT|apiVersion:|kind:)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+PATCH_HEADER_RE = re.compile(
+    r"^\*\*\*\s+(Add|Update|Delete)\s+File:\s+(.+?)\s*$|^\*\*\*\s+Move\s+to:\s+(.+?)\s*$"
+)
+UNIFIED_DIFF_HEADER_RE = re.compile(r"^(?:---|\+\+\+)\s+(?:[ab]/)?(.+?)(?:\t.*)?$")
+GLOB_META_RE = re.compile(r"[*?\[\{]")
+
+
+def extract_glob_literal_prefix(pattern: str) -> str:
+    """Extract leading literal directory prefix from a glob pattern like 'legacy-app/**/*.py'."""
+    norm = pattern.strip().replace("\\", "/").lstrip("./")
+    if not norm:
+        return ""
+    parts = norm.split("/")
+    literal_parts: list[str] = []
+    for part in parts:
+        if not part or GLOB_META_RE.search(part):
+            break
+        literal_parts.append(part)
+    return "/".join(literal_parts)
+
+
+def parse_apply_patch_entries(patch_text: str) -> list[tuple[str, Optional[str], bool]]:
+    """Parse Codex apply_patch or unified diff payload into (path, added_content_or_None, is_new_file)."""
+    entries: list[tuple[str, Optional[str], bool]] = []
+    current_add_path: Optional[str] = None
+    current_add_lines: list[str] = []
+
+    def flush_add() -> None:
+        nonlocal current_add_path, current_add_lines
+        if current_add_path:
+            entries.append((current_add_path, "\n".join(current_add_lines), True))
+            current_add_path = None
+            current_add_lines = []
+
+    for raw_line in patch_text.splitlines():
+        m = PATCH_HEADER_RE.match(raw_line)
+        if m:
+            flush_add()
+            action, file_path, move_path = m.group(1), m.group(2), m.group(3)
+            if move_path:
+                entries.append((move_path.strip(), None, False))
+            elif action == "Add" and file_path:
+                current_add_path = file_path.strip()
+            elif file_path:
+                entries.append((file_path.strip(), None, False))
+            continue
+
+        if raw_line.startswith("*** "):
+            flush_add()
+            continue
+
+        if current_add_path is not None:
+            if raw_line.startswith("+"):
+                current_add_lines.append(raw_line[1:])
+            continue
+
+        um = UNIFIED_DIFF_HEADER_RE.match(raw_line)
+        if um:
+            cand = um.group(1).strip()
+            if cand and cand != "/dev/null":
+                entries.append((cand, None, False))
+
+    flush_add()
+    return entries
+
+
+def extract_target_entries(
+    tool_name: str, args: dict, mode: str
+) -> list[tuple[str, Optional[str], bool]]:
+    """Return list of (target_path, content_if_creating, is_create_tool) to inspect."""
+    if mode == "write" and tool_name == "apply_patch":
+        patch_text = args.get("command") or args.get("patch") or args.get("input") or ""
+        if isinstance(patch_text, str) and patch_text.strip():
+            return parse_apply_patch_entries(patch_text)
+        return []
+
+    keys = READ_PATH_KEYS if mode == "read" else WRITE_PATH_KEYS
+    target_path = ""
+    for key in keys:
+        val = args.get(key)
+        if isinstance(val, str) and val.strip():
+            target_path = val.strip()
+            break
+
+    entries: list[tuple[str, Optional[str], bool]] = []
+    if target_path:
+        is_create = (
+            tool_name in ("write_file", "write_to_file", "Write", "")
+            and args.get("Append") is not True
+        )
+        content = args.get("Content") or args.get("CodeContent") or args.get("content")
+        entries.append((target_path, content if isinstance(content, str) else None, is_create))
+
+    # For Glob / find tools where path may be omitted or root, also check literal prefix in pattern
+    if mode == "read":
+        raw_pat = args.get("pattern") or args.get("Pattern") or ""
+        if isinstance(raw_pat, str) and raw_pat.strip():
+            prefix = extract_glob_literal_prefix(raw_pat)
+            if prefix:
+                combined = os.path.join(target_path, prefix) if target_path else prefix
+                entries.append((combined, None, False))
+
+    return entries
+
+
+def is_initial_comment_stub(
+    is_create: bool, content: Optional[str], abs_target: str
+) -> bool:
+    """Allow initial bootstrap creation of non-existent full/ files when content is purely header comments."""
+    if os.path.exists(abs_target):
+        return False
+    if not is_create or not isinstance(content, str) or len(content) > 1024:
+        return False
+    if SUBSTANTIVE_STMT_RE.search(content):
+        return False
+    for line in content.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith(("--", "#", "/*", "*", "*/")):
+            continue
+        return False
+    return True
+
+
+def check_ref_split_brain(root: str, rel_posix: str) -> str:
+    """If writing a non-_ref.md file under _sdlc/ where a parent module directory has _ref.md, block split-brain."""
+    if not root or not rel_posix.startswith("_sdlc/"):
+        return ""
+    if os.path.basename(rel_posix) == "_ref.md":
+        return ""
+    parts = rel_posix.split("/")
+    for i in range(2, len(parts)):
+        ref_file = os.path.join(root, *parts[:i], "_ref.md")
+        if os.path.isfile(ref_file):
+            return "/".join(parts[:i]) + "/_ref.md"
+    return ""
+
+
+def main() -> None:
+    mode = "read" if ("--mode" in sys.argv and "read" in sys.argv) else "write"
+
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        payload = {}
+
+    host = resolve_host(sys.argv, payload if isinstance(payload, dict) else {})
+    if not isinstance(payload, dict) or not payload:
+        emit_pre_tool_decision(host, allow=True)
+        return
+
+    tool_name, args = extract_tool_invocation(payload)
+    entries = extract_target_entries(tool_name, args, mode)
+    if not entries:
+        emit_pre_tool_decision(host, allow=True)
+        return
+
+    for target_path, content, is_create in entries:
+        root, rel_posix, abs_target = resolve_target_root_and_rel(payload, target_path)
+        if not root:
+            continue
+
+        manifest = load_manifest(root)
+
+        # 1. Frozen / inactive subproject protection (both read & write modes!)
+        for fp in get_frozen_patterns(manifest):
+            if matches_sdlc_pattern(rel_posix, fp):
+                action_word = "读取或检索" if mode == "read" else "修改"
+                emit_pre_tool_decision(
+                    host,
+                    allow=False,
+                    reason=(
+                        f"[gzdc-sdlc] 目标路径 `{rel_posix}` 位于已冻结（`inactive`）子项目 `{fp}` 内。"
+                        f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
+                    ),
+                )
+                return
+
+        if mode == "read":
+            continue
+
+        # 2. Prevent split-brain writes inside _ref.md external-reference directories
+        ref_hit = check_ref_split_brain(root, rel_posix)
+        if ref_hit:
+            emit_pre_tool_decision(
+                host,
+                allow=False,
+                reason=(
+                    f"[gzdc-sdlc] `{ref_hit}` 声明该模块为外部/云端引用（`external_ref` / `outline`）。"
+                    f"严禁在 `_sdlc/` 内部双写实体文件 `{rel_posix}`（应通过 `_ref.md` 指向的原路径或对应 MCP 操作）。请确认是否放行。"
+                ),
+            )
+            return
+
+        # 3. Protect DB / Infra full/ baseline directories (exempting initial comment-only bootstrap stubs)
+        protected_patterns = get_protected_full_patterns(manifest)
+        if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
+            if is_initial_comment_stub(is_create, content, abs_target):
+                continue
+            emit_pre_tool_decision(
+                host,
+                allow=False,
+                reason=(
+                    f"[gzdc-sdlc] 即将修改生产全量基线文件 `{rel_posix}`。"
+                    "研发测试期严禁修改 DB 或 Infra 的 `full/` 基线（仅允许正式上线后合流）。请确认是否允许本次写入。"
+                ),
+            )
+            return
+
+    emit_pre_tool_decision(host, allow=True)
+
+
+if __name__ == "__main__":
+    main()

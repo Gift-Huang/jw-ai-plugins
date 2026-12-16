@@ -1,0 +1,86 @@
+# `gzdc-sdlc-antigravity` 插件全景总览 (v2.1 · Antigravity 版)
+
+**显示名称**：GZDC SDLC (Antigravity)  
+**插件标识**：`gzdc-sdlc-antigravity`  
+**当前版本**：`2.1.0`
+
+---
+
+## 1. 插件定位与极简设计理念
+
+`gzdc-sdlc-antigravity` 是面向 **Antigravity**、**走极致精简路线且原生支持多子项目（Monorepo）与单体项目**的 SDLC 研发流程治理插件。
+
+核心设计准则：
+- **非启用仓库静默待命**：全局安装本插件后，在没有 `_sdlc/` 的普通/临时项目中保持静默待命，绝不阻断常规编码。
+- **零形式主义文档**：砍掉架构图、部署架构图、UI 规范文档、审查报告目录等一切冗余产物，只管研发最核心的三件事——**计划 (`scrum/`)**、**离线直开纯 HTML 原型与双向内链流程图 (`design/`)**、**数据与分环境基础设施部署 (`deploy/`)**。
+- **Scrum 双后端（本地文件 vs Outline 云端 MCP）**：初始化时询问用户使用本地 `_sdlc/scrum/` 还是团队自建/云端 **Outline**（`https://github.com/outline/outline`，自动配置 `.agents/mcp_config.json` 并加 `.gitignore`）；本地起步的项目后期也可随时通过 `/gzdc-sdlc-migrate-outline` 一键迁移上云。
+- **交互确认与存量老项目双模接入**：初始化前先盘点并向用户确认不确定元数据；老项目询问用户选择**迁移至 `_sdlc/` 标准结构（`migrate` 并同步全仓引用）**或**通过 `_ref.md` 原位引用（`external_ref`）**。
+
+---
+
+## 2. 四层协同架构
+
+```mermaid
+flowchart TD
+    subgraph L4["第 4 层：同步硬门禁与上下文注入 (Hooks + Python Scripts)"]
+        H1["SessionStart: session-context.py<br/>多工作区回溯 · 非 _sdlc 静默待命 · 注入版本/冻结端/活跃 sprint 及违规命名告警"]
+        H2["PreToolUse: guard-sdlc-paths.py<br/>拦截冻结子项目读写检索 · 拦截 _ref.md 双写 · 保护内外部 full/ (空注释初始化免弹窗)"]
+        H3["PreToolUse: guard-dangerous-cmd.py<br/>拦截删库(含免 TABLE TRUNCATE)/删云资源/Git 强推 + 拦截 Shell 绕过写 full/ 与触碰冻结端"]
+    end
+
+    subgraph L1["第 1 层：常驻全局铁律 (rules/AGENTS.md)"]
+        R["7 条极简纪律<br/>按需激活 · 三域隔离 · _ref.md 引用 · 冻结避让 · Task-First 纯数字版本 · file:// 双向 HTML · DB/Infra 双轨"]
+    end
+
+    subgraph L2["第 2 层：7 个按需加载的 SOP 技能 / 命令 (skills/)"]
+        S1["gzdc-sdlc-init<br/>前置确认 · 新老项目初始化 (支持直连 Outline)"]
+        S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
+        S2["gzdc-sdlc-scrum<br/>Task-First 7 列 Scrum (本地 / Outline 双后端)"]
+        S3["gzdc-sdlc-design<br/>file:// 离线纯 HTML 原型 ↔ 流程图 HTML"]
+        S4["gzdc-sdlc-db<br/>多库 DB 双轨 (支持通用 02_Seed.sql)"]
+        S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 分环境目录)"]
+        S6["gzdc-sdlc-archive<br/>Full 合流 + 迁出延期任务归档 + 自动建下个迭代"]
+    end
+
+    subgraph L3["第 3 层：3 个专职子智能体 (agents/)"]
+        A1["gzdc-project-onboarder<br/>两阶段管家：discover 盘点 + apply 标准迁移或 _ref.md"]
+        A2["gzdc-deliverable-auditor<br/>4 项只读交付审计 (含双源一致性与无库免检)"]
+        A3["gzdc-release-gatekeeper<br/>发版前 Go/No-Go 与上线后收口守门官"]
+    end
+
+    H1 --> R
+    R --> L2
+    L2 --> L3
+    H2 -. "读写双保护" .-> S4
+    H2 -. "读写双保护" .-> S5
+    H2 -. "上线合流弹窗放行" .-> S6
+    H3 -. "防 Shell 绕过" .-> S4
+    H3 -. "防高危销毁" .-> S5
+```
+
+---
+
+## 3. 插件自身目录结构
+
+```text
+gzdc-sdlc-antigravity/
+├── plugin.json                         # Antigravity 插件清单（v2.1.0）
+├── README.md                           # 插件快速说明与安装方式
+├── assets/
+│   └── logo.svg                        # 插件图标
+├── rules/
+│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 7 条极简研发流程铁律
+├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令三路门禁）
+├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
+├── skills/                             # 7 个核心 SOP 技能 / 命令
+├── agents/                             # 3 个 Antigravity Markdown 专职子智能体
+└── _doc/                               # 插件内部设计文档（运行时不加载，零上下文开销）
+```
+
+---
+
+## 4. 文档导航
+
+- **[01 - 四层核心组件逐项详解](./01-components-reference.md)**
+- **[02 - 端到端研发全生命周期流转指南](./02-lifecycle-walkthrough.md)**
+- **[03 - 多子项目极简三域 `_sdlc/` 架构与 `_ref.md` 设计方案](./03-multi-subproject-sdlc-plan.md)**
