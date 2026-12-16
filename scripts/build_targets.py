@@ -842,6 +842,22 @@ codex plugin remove gzdc-sdlc-codex@jw-ai-plugins  # 卸载插件
 - **可选增强（安装 3 个独立 `.toml` 自定义 Subagents 至本地 `~/.codex/agents`）**：如需在 Codex CLI 中额外挂载 `agents/*.toml` 独立子智能体，可在克隆仓库后运行 `python3 gzdc-sdlc-codex/install.py --global`。
 - **上线合流放行说明**：Codex `PreToolUse` 对受保护 `full/` 基线与高危命令默认执行严格 `deny` 拦截；正式上线执行 `gzdc-sdlc-archive` 合流 `full/` 时，可由用户在终端以 `GZDC_SDLC_ALLOW_PROTECTED=1 codex` 启动会话（或通过 `/hooks` 临时放行）。"""
 
+    cmd_prefix = (
+        "/"
+        if host == "antigravity"
+        else ("/gzdc-sdlc-claude:" if host == "claude" else "$")
+    )
+    agent_audit_cmd = (
+        "@gzdc-deliverable-auditor"
+        if host in ("antigravity", "claude")
+        else "委派 subagent `gzdc-deliverable-auditor`"
+    )
+    agent_gate_cmd = (
+        "@gzdc-release-gatekeeper"
+        if host in ("antigravity", "claude")
+        else "委派 subagent `gzdc-release-gatekeeper`"
+    )
+
     readme = f"""# GZDC SDLC — {cfg["HOST_DISPLAY_NAME"]} 版 (`{cfg["PLUGIN_ID"]}` v{PLUGIN_VERSION})
 
 面向 **{cfg["HOST_DISPLAY_NAME"]}** 的极简研发全生命周期治理（SDLC）插件，为 AI 辅助开发统一 **产品原型、迭代管理、部署管理** 三大标准。
@@ -867,15 +883,18 @@ codex plugin remove gzdc-sdlc-codex@jw-ai-plugins  # 卸载插件
 
 ---
 
-## 三、具体怎样用？（常用指令与命令）
+## 三、具体怎样用？（支持「使用命令」与「AI 聊天」两种方式）
 
-| 研发阶段 | 直接对 AI 发送的指令 / 命令 |
-| :--- | :--- |
-| **1. 初始化 / 老项目接入** | `按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录` |
-| **2. 整 Sprint 连续开发** | `开始开发当前 sprint 的所有待办任务` |
-| **3. 本地 Scrum 迁移至 Outline** | `{cfg["MIGRATE_SLASH_CMD"]}` |
-| **4. 提交前交付物合规自检** | `请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物是否已落实` |
-| **5. 发版把关与上线三步收口** | `当前版本已正式上线，请执行发版收口并由 gzdc-release-gatekeeper 核验` |
+| 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
+| :--- | :--- | :--- | :--- |
+| **1. 初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
+| **2. 产品原型与流程图** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |
+| **3. 录入需求与单任务开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `帮我添加并实现一个按手机号导出订单的功能` | 先在活跃 `sprint{{x.y.z}}` 登记任务并问清细节锁死「实施详情」，再完成编码与验证。 |
+| **4. 整 Sprint 连续开发** | `{cmd_prefix}gzdc-sdlc-scrum 开始当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐所有未决项后，按依赖一气呵成完成整 Sprint 代码并实时更新状态。 |
+| **5. 数据库与部署变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地 docker-compose` | 保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |
+| **6. 本地 Scrum 迁至 Outline** | `{cfg["MIGRATE_SLASH_CMD"]}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
+| **7. 提交前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **8. 发版把关与上线收口** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档当前 Sprint、自动创建下一版本 `sprint{{next}}` 并终审。 |
 
 ---
 

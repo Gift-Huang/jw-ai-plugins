@@ -59,18 +59,25 @@
 
 ---
 
-## 三、具体怎样用？（全流程常用命令与指令）
+## 三、具体怎样用？（支持「使用命令」与「AI 聊天」两种方式）
 
-安装插件后，在任意新项目或已有老项目中打开你的 AI 工具，按研发阶段直接发送自然语言指令或斜杠命令即可驱动完整闭环：
+安装插件后，你可以直接用**自然语言跟 AI 聊天**（AI 会按需自动匹配对应技能与子智能体），也可以**输入命令显式触发**。
 
-| 研发阶段 | 直接对 AI 发送的指令 / 命令 | AI 会自动执行什么？ |
-| :--- | :--- | :--- |
-| **1. 项目初始化 / 老项目接入** | `按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录` | 先只读盘点代码库，向你集中确认项目短码、子项目、环境、Scrum 选本地还是 Outline、老资产选物理迁移还是 `_ref.md` 原位引用，确认后一键建好 `_sdlc/`。 |
-| **2. 录入需求与单任务开发** | `帮我添加并实现一个支持按手机号导出订单的功能` | 自动先在活跃 `sprint{x.y.z}` 登记任务、向你问清不确定细节锁死「实施详情」；若涉 UI 先生成 `file://` HTML 原型请你双击预览，确认后完成代码与增量 SQL。 |
-| **3. 整 Sprint 连续自治开发** | `开始开发当前 sprint 的所有待办任务` | 先全量预检本迭代所有待办任务的「实施详情」与 UI 原型，一次性向你补齐未决项；全部敲定后按依赖顺序连续写完整个 Sprint 代码并实时更新任务状态，途中零追问。 |
-| **4. 本地 Scrum 迁移至 Outline** | - Antigravity: `/gzdc-sdlc-migrate-outline`<br/>- Claude Code: `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline`<br/>- Codex: `$gzdc-sdlc-migrate-outline` | 自动配置本地 git-ignored MCP 凭证，将本地 `_sdlc/scrum/` 所有页面与历史归档无损迁入 Outline 知识库，核验一致后切换为 `_sdlc/scrum/_ref.md` 云端模式。 |
-| **5. 提交前交付物合规自检** | `请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物是否已落实` | 唤起只读审计 Subagent，逐项核查双源版本一致性、冻结端零触碰、Sprint 任务同步、HTML 原型离线可用性以及 `full/` 基线未遭篡改与无明文密钥泄露。 |
-| **6. 发版把关与上线三步收口** | - 发版前：`请调用 gzdc-release-gatekeeper 做发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口并由 gzdc-release-gatekeeper 核验` | 发版前输出 `GO / NO-GO` 清单；确认上线后自动完成：① `delta/` 合流进 `full/` 基线 → ② 迁出延期任务并归档当前 Sprint → ③ 按十进制自动开启下一版本 `sprint{next}` 并复核通过。 |
+> **三端命令写法对照**（以 `gzdc-sdlc-init` 为例）：
+> - **Antigravity**：`/gzdc-sdlc-init`
+> - **Claude Code**：`/gzdc-sdlc-claude:gzdc-sdlc-init`
+> - **OpenAI Codex**：`$gzdc-sdlc-init`
+
+| 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
+| :--- | :--- | :--- | :--- |
+| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 先只读盘点代码库（老项目自动唤起 `gzdc-project-onboarder`），向你集中确认项目短码、子项目、环境、Scrum 选本地还是 Outline、老资产选物理迁移还是 `_ref.md` 原位引用，确认后落盘 `_sdlc/`。 |
+| **2. 产品原型与流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型和审批流程图` | 在 `_sdlc/design/<子项目>/` 生成 100% 兼容 `file://` 本地双击直开的单文件 `index.html` 与双向跳转 `flow-*.html`，请你预览确认并回填至 Sprint 任务。 |
+| **3. 录入需求与单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 自动在活跃 `sprint{x.y.z}` 登记任务，向你问清模糊细节以锁死第 7 列「实施详情」，确认方案后一次写完代码与测试。 |
+| **4. 整 Sprint 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 先全量预检本迭代所有待办任务的「实施详情」与 UI 原型，一次性向你补齐未决项；全部敲定后按依赖顺序连续写完整个 Sprint 并实时推进状态，途中零追问。 |
+| **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |
+| **6. 本地 Scrum 迁移至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 `scrum/` 全部页面与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md` 云端模式。 |
+| **7. 提交前交付物合规自检** | `@gzdc-deliverable-auditor` *(或 CLI `--agent gzdc-deliverable-auditor`)* | `提交代码前帮我检查当前任务的 _sdlc 产出物是否已落实` | 唤起只读审计 Subagent，核查双源版本一致性、冻结端零触碰、Sprint 任务状态同步、HTML 原型离线可用性、`full/` 基线完整性及密钥脱敏。 |
+| **8. 发版把关与上线三步收口** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` 并做终审校验。 |
 
 > 想深入了解内部 7 条核心铁律、7 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
 > [Antigravity 全景文档](./gzdc-sdlc-antigravity/_doc/README.md) · [Claude Code 全景文档](./gzdc-sdlc-claude/_doc/README.md) · [OpenAI Codex 全景文档](./gzdc-sdlc-codex/_doc/README.md)
