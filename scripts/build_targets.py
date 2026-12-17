@@ -32,7 +32,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.2.0"
+PLUGIN_VERSION = "2.2.1"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -66,7 +66,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         "description_tpl": (
             "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: "
             "scrum/ (7-column 6-state Task-First sprints via local markdown or Outline MCP, plus {migrate_cmd}), "
-            "design/ (pure HTML prototypes with linked flow-*.html), and deploy/ (db/ + infra/ by environment "
+            "design/ (baseline-complete offline HTML prototypes with default-exempt, contextually-linked flow-*.html), and deploy/ (db/ + infra/ by environment "
             "with full/delta baselines and _ref.md external references)."
         ),
         "skills": ALL_SKILLS,
@@ -103,7 +103,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         "agents": ALL_AGENTS,
         "suggested_prompts": [
             "先 git pull 同步最新代码，按 gzdc-sdlc 规范初始化当前项目或规划本迭代任务契约并锁死实施详情",
-            "为当前需求先设计 file:// 本地直开的 HTML 交互原型与流程图，确认后回填至 sprint 任务单并 git push 派单",
+            "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（按拓扑复杂度定性是否产出就近挂载的流程图），确认后回填任务单并 git push 派单",
             "人类 PO 已确认当前版本正式上线，请先 git pull，执行发版三步收口归档并 git push",
         ],
         "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 总控与大脑：PM + 系统架构师）
@@ -1059,7 +1059,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
 
     all_rows = {
         "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |",
-        "design": f"| **产品原型与流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |",
+        "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能容器内就近挂载且原位回跳的 `flow-*.html`。 |",
         "scrum_lead": f"| **需求拆单与锁死实施详情** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，拆解本迭代任务并锁死实施详情后 git push 派单` | 对接 PO 澄清细节并在 `sprint{{x.y.z}}` 锁死第 7 列「实施详情」（置为 `⚪ 待开始`），推送远端派单。 |",
         "scrum_solo": f"| **需求拆单与整 Sprint 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 预检补齐所有未决「实施详情」后，按依赖一气呵成完成代码与测试并同步 6 态进度。 |",
         "scrum_dev": f"| **领单编码自测与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，按当前 sprint 已锁定的实施详情完成开发自测并置为 🔵 待验收后 git push` | 读取锁定契约编写业务代码与单测，自测全绿后将任务状态更新为 `🔵 待验收` 并推送提测。 |",
@@ -1229,10 +1229,10 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
     │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
-    ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
+    ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 静态交互原型（链接 -> ./flow-*.html）
-    │       └── flow-refund.html             # （按需）流程图 HTML（链接 -> ← 返回 ./index.html）
+    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/

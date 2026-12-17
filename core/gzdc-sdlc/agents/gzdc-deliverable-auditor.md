@@ -4,7 +4,7 @@ description: >-
   Read-only multi-subproject SDLC deliverable compliance auditor for the ultra-lean 3-domain layout.
   Verifies _sdlc/README.md <-> manifest.json consistency, frozen-subproject isolation, Task-First
   Scrum 7-column sync (local _sdlc/scrum/sprint{x.y.z}.md or Outline MCP via _sdlc/scrum/_ref.md),
-  offline file:// HTML prototypes & bidirectional linked
+  baseline-complete offline file:// HTML prototypes & topology-gated contextually-linked
   flow-*.html under _sdlc/design/<subproject>/, and DB/Infra full/ immutability & secret hygiene.
 access: readonly
 ---
@@ -33,9 +33,10 @@ access: readonly
      - **存在 `_ref.md`（Outline 模式）**：确认本地 `_sdlc/scrum/` 下无双写的 `sprint*.md`/`backlog.md` 实体文件且 `_ref.md` 中无明文 Token，读取 `_ref.md` 中的活跃迭代 Document ID 并通过 `outline` MCP `fetch` 读取远端 `sprint{x.y.z}` 页面；
    - 确认活跃 `sprint{x.y.z}` 含简明「迭代目标」，表格为固定 7 列：`任务ID | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`；
    - 确认本次 `git diff` 涉及的业务/脚本改动在 `sprint{x.y.z}` 中均有对应任务条目（杜绝无任务暗改），第 3 列「子项目」取值合法（无 `inactive` 冻结子项目），「优先级」（`🔥 紧急` / `🔷 正常` / `🔽 较低`）与「状态」（`⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `✅ 已完成` / `🟢 已上线`）已同步，**且已进入开发/待验收/完成的条目第 7 列「实施详情」具备具体确定的技术落点（非空泛口号、无残留“待确认/待定/二选一”等未决字样，并与实际改动一致）**。
-3. **纯 HTML 原型与双向内链流程图核验 (`_sdlc/design/<subproject>/` 或 `_ref.md` 原路径)**
-   - 对 `git diff` 涉及 UI/页面改动的每个 `has_ui: true` 子项目，确认对应静态 HTML 原型（`index.html`）已先行更新、兼容 `file://` 本地离线直开（无本地 Server 依赖或外部 module 跨域阻塞），且路径已回填至对应任务（Task）「实施详情」列；
-   - 若本次任务涉及复杂业务流/状态机，确认对应的流程图 HTML（`flow-*.html`）存在、与 `index.html` 具备相对路径双向跳转链接（纯后端任务直接核验 `flow-*.html` 存在），且已回填引用至对应任务（Task）。
+3. **纯 HTML 原型基线完整性与按需流程图双向合规核验 (`_sdlc/design/<subproject>/` 或 `_ref.md` 原路径)**
+   - **存量基线完整性与 `file://` 可用性**：对 `git diff` 涉及 UI/页面改动的每个 `has_ui: true` 子项目，确认对应静态 HTML 原型（`index.html`）已先行更新、100% 兼容 `file://` 本地离线直开（无本地 Server 依赖或外部 module 跨域阻塞），**具备所属整个功能模块的完整存量页面骨架、导航与交互闭环（严禁仅含孤立弹窗、单个控件或局部增量碎片的残缺原型）**，且路径已回填至对应任务（Task）「实施详情」列；
+   - **流程图拓扑准入双向核验（防漏出 & 防过度设计）**：结合任务「实施详情」与 `gzdc-sdlc-design` 通用拓扑复杂度准则执行双向核验——对单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI 等免出拓扑，**豁免 `flow-*.html`（不误报缺失）并拦截过度设计的冗余 `flow-*.html`**；仅对命中深层嵌套决策拓扑、含逆向环路状态机、异步时序编排或高敏并发资损链路的必出拓扑，确认 `flow-<topic>.html` 存在且已回填引用；
+   - **功能上下文就近内聚与原位回跳核验**：凡产出 `flow-<topic>.html` 的有界面子项目，确认 `index.html` 中指向 `./flow-<topic>.html` 的入口**内聚挂载于目标业务功能单元的局部视图容器内**（**若提升或堆放至应用级全局顶部导航栏、主菜单、页脚或全局原型辅助控制条等公共外壳区域，直接判定为不合规**），且 `flow-<topic>.html` 返回入口携带对应功能视图路由标识或定位锚点实现原位回跳。
 4. **DB 与 Infra 双轨纪律及机密脱敏 (`_sdlc/deploy/{db,infra}/` 或 `_ref.md` 原路径)**
    - **红线检查**：确认研发期 `git diff` **未修改任何内部或外部引用路径下的 `deploy/**/full/` 基线**；
    - **无空文件与命名检查**：（仅当数据库不为 `none` 时核查 DB）确认 `db/<db_id>/delta/{x.y.z}/`（`01_DDL.sql`、`02_Seed[.sql|_{env}.sql]`、`03_Data[.sql|_{env}.sql]`）与启用双轨的 `infra/**/delta/{x.y.z}/` 命名规范，且无空 `.sql`/`.yaml` 文件；确认含 `_ref.md` 的节点内未双写实体脚本或空壳子目录；

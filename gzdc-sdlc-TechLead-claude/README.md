@@ -1,4 +1,4 @@
-# GZDC SDLC (TechLead) — Claude Code 版 (`gzdc-sdlc-TechLead-claude` · `gzdc-sdlc-techlead-claude` v2.2.0)
+# GZDC SDLC (TechLead) — Claude Code 版 (`gzdc-sdlc-TechLead-claude` · `gzdc-sdlc-techlead-claude` v2.2.1)
 
 面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **Claude Code** 专用插件：专注需求对齐、HTML 原型先行、任务契约拆单与上线收口，**Hook 硬门禁物理禁止下场修改业务源码**。
 
@@ -29,10 +29,10 @@
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
     │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
-    ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
+    ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 静态交互原型（链接 -> ./flow-*.html）
-    │       └── flow-refund.html             # （按需）流程图 HTML（链接 -> ← 返回 ./index.html）
+    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
@@ -51,7 +51,7 @@
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
 | **项目初始化 / 老项目接入** | `/gzdc-sdlc-techlead-claude:gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
-| **产品原型与流程图先行** | `/gzdc-sdlc-techlead-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |
+| **产品原型与按需流程图先行** | `/gzdc-sdlc-techlead-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能容器内就近挂载且原位回跳的 `flow-*.html`。 |
 | **需求拆单与锁死实施详情** | `/gzdc-sdlc-techlead-claude:gzdc-sdlc-scrum` | `先 git pull，拆解本迭代任务并锁死实施详情后 git push 派单` | 对接 PO 澄清细节并在 `sprint{x.y.z}` 锁死第 7 列「实施详情」（置为 `⚪ 待开始`），推送远端派单。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
 | **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |

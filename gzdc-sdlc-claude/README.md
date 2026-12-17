@@ -1,4 +1,4 @@
-# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.2.0)
+# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.2.1)
 
 面向 **Claude Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -27,10 +27,10 @@
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
     │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
-    ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
+    ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 静态交互原型（链接 -> ./flow-*.html）
-    │       └── flow-refund.html             # （按需）流程图 HTML（链接 -> ← 返回 ./index.html）
+    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
@@ -49,7 +49,7 @@
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
 | **项目初始化 / 老项目接入** | `/gzdc-sdlc-claude:gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
-| **产品原型与流程图先行** | `/gzdc-sdlc-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型和审批流程图` | 生成 `file://` 本地双击直开的 `index.html` 与双向跳转 `flow-*.html`，确认后回填至任务。 |
+| **产品原型与按需流程图先行** | `/gzdc-sdlc-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能容器内就近挂载且原位回跳的 `flow-*.html`。 |
 | **需求拆单与整 Sprint 开发** | `/gzdc-sdlc-claude:gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 预检补齐所有未决「实施详情」后，按依赖一气呵成完成代码与测试并同步 6 态进度。 |
 | **数据库与部署配置变更** | `/gzdc-sdlc-claude:gzdc-sdlc-db`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |

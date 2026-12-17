@@ -122,6 +122,54 @@ class TestBuildAndManifests(unittest.TestCase):
                             f"Unresolved placeholder found in {path}",
                         )
 
+    def test_design_baseline_and_flowchart_governance_rules_propagated(self) -> None:
+        for role, dir_infix, _, _, _ in ROLES_META:
+            for host in HOSTS:
+                target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
+
+                # Core rule #4 must propagate to every role x host target
+                rules_md = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                self.assertIn("完整存量基线原型", rules_md)
+                self.assertIn("默认免出", rules_md)
+                self.assertIn("就近挂载于对应业务功能局部容器内", rules_md)
+
+                # Auditor must enforce baseline completeness, default-exempt topological gating, and contextual link co-location
+                auditor_path = (
+                    target_dir / "agents" / "gzdc-deliverable-auditor.toml"
+                    if host == "codex"
+                    else target_dir / "agents" / "gzdc-deliverable-auditor.md"
+                )
+                auditor_text = auditor_path.read_text(encoding="utf-8")
+                self.assertIn("完整存量页面骨架", auditor_text)
+                self.assertIn("单向线性序列", auditor_text)
+                self.assertIn("浅层确定性分流", auditor_text)
+                self.assertIn("深层嵌套决策拓扑", auditor_text)
+                self.assertIn("内聚挂载于目标业务功能单元的局部视图容器内", auditor_text)
+
+                # Design skill (packaged in solo and tech-lead)
+                if role in ("solo", "tech-lead"):
+                    design_md = (
+                        target_dir / "skills" / "gzdc-sdlc-design" / "SKILL.md"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn("1:1 逆向还原补齐", design_md)
+                    self.assertIn("默认免出（Default Exempt）", design_md)
+                    self.assertIn("单向线性序列", design_md)
+                    self.assertIn("浅层确定性分流", design_md)
+                    self.assertIn("同步请求-响应闭环", design_md)
+                    self.assertIn("深层嵌套决策拓扑", design_md)
+                    self.assertIn("含逆向环路的非线性状态机", design_md)
+                    self.assertIn("功能单元就近内聚", design_md)
+                    self.assertIn("全局壳层严格隔离", design_md)
+                    self.assertIn("状态保持的原位双向回跳", design_md)
+
+                # Scrum skill (packaged in solo, tech-lead, developer)
+                if role in ("solo", "tech-lead", "developer"):
+                    scrum_md = (
+                        target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn("存量功能基线补齐 + 增量叠加", scrum_md)
+                    self.assertIn("免出 flow", scrum_md)
+
     def test_antigravity_manifests_all_roles(self) -> None:
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
             tdir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}antigravity"

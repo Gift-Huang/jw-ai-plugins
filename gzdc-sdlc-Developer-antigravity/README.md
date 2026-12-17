@@ -1,4 +1,4 @@
-# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.2.0)
+# GZDC SDLC (Developer) — Antigravity 版 (`gzdc-sdlc-Developer-antigravity` · `gzdc-sdlc-developer-antigravity` v2.2.1)
 
 面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **Antigravity** 专用插件：严格按已锁定契约编码与本地自测，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
@@ -29,10 +29,10 @@
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
     │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
-    ├── design/                              # 2. 原型与流程图（纯 HTML 兼容 file:// 双击直开）
+    ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
-    │       ├── index.html                   # 静态交互原型（链接 -> ./flow-*.html）
-    │       └── flow-refund.html             # （按需）流程图 HTML（链接 -> ← 返回 ./index.html）
+    │       ├── index.html                   # 完整功能基线 + 增量交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-refund.html             # （默认免出，高复杂拓扑按需产出）流程图 HTML（带路由/锚点原位返回 ./index.html#refund）
     └── deploy/                              # 3. 部署脚本（仅分 db 数据 + infra 基础设施两块）
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/

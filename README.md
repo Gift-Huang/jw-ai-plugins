@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.2.0](https://img.shields.io/badge/Version-2.2.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.2.1](https://img.shields.io/badge/Version-2.2.1-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。
@@ -16,8 +16,8 @@
 
 1. **统一迭代管理标准（Task-First 敏捷闭环）**：
    - 规定改代码前必须先在当前迭代（`sprint{x.y.z}`）落盘任务并锁死无歧义的第 7 列「实施详情」（支持本地 Markdown 或团队 [Outline](https://github.com/outline/outline) 云端知识库双后端）；方案一旦确认，AI 可按依赖顺序一气呵成完成整 Sprint 连续开发，写码途中零打断。
-2. **统一产品原型标准（纯 HTML 离线直开先行）**：
-   - 涉及界面或复杂业务流变更时，AI 先产出 100% 兼容浏览器 `file://` 本地双击直开的单文件交互原型（`index.html`）与双向跳转流程图（`flow-*.html`），经你预览拍板后再动业务代码。
+2. **统一产品原型标准（完整基线纯 HTML 离线直开先行 + 流程图默认免出）**：
+   - 涉及界面变更时，AI 先在完整存量功能基线上叠加产出 100% 兼容浏览器 `file://` 本地双击直开的单文件交互原型（`index.html`，杜绝局部碎片原型）；独立流程图（`flow-*.html`）按通用拓扑复杂度实行**默认免出**，仅高复杂度非线性/异步拓扑按需产出并在对应功能局部容器内就近挂载与原位回跳，经你预览拍板后再动业务代码。
 3. **统一部署管理标准（DB 与分环境 Infra 双轨基线）**：
    - 将数据库脚本（`01_DDL` / `02_Seed` / `03_Data`）与容器/K8s 基础设施按环境规范归口为 `full/`（已上线生产基线）与 `delta/{x.y.z}/`（当前迭代增量）双轨演进，上线后一键合流归档。
 4. **内置硬门禁与非启用项目零打扰**：
@@ -53,8 +53,8 @@
     │
     ├── design/                              # 2. 产品原型与流程图（100% 兼容 file:// 本地双击直开，零后端依赖）
     │   └── <前端子项目>/
-    │       ├── index.html                   #    单文件内联静态交互原型（复杂流程处带链接跳 ./flow-*.html）
-    │       └── flow-checkout.html           #    （按需）可视化业务流程图 HTML（顶部带 ← 返回 ./index.html）
+    │       ├── index.html                   #    完整功能基线 + 增量静态交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-checkout.html           #    （默认免出，高复杂拓扑按需）业务流程图 HTML（原位返回 ./index.html#checkout）
     │
     └── deploy/                              # 3. 部署管理（仅分 db 数据脚本 + infra 基础设施两块）
         ├── db/<db_id>/                      #    默认 main/（无数据库项目设为 none 不建此目录）
@@ -82,7 +82,7 @@
 | 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
 | **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 先只读盘点代码库（老项目自动唤起 `gzdc-project-onboarder`），向你集中确认项目短码、子项目、环境、Scrum 选本地还是 Outline、老资产选物理迁移还是 `_ref.md` 原位引用，确认后落盘 `_sdlc/`。 |
-| **2. 产品原型与流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型和审批流程图` | 在 `_sdlc/design/<子项目>/` 生成 100% 兼容 `file://` 本地双击直开的单文件 `index.html` 与双向跳转 `flow-*.html`，请你预览确认并回填至 Sprint 任务。 |
+| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能局部容器内就近挂载且原位回跳的 `flow-*.html`，确认后回填至 Sprint 任务。 |
 | **3. 录入需求与单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 自动在活跃 `sprint{x.y.z}` 登记任务，向你问清模糊细节以锁死第 7 列「实施详情」，确认方案后一次写完代码与测试。 |
 | **4. 整 Sprint 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 先全量预检本迭代所有待办任务的「实施详情」与 UI 原型，一次性向你补齐未决项；全部敲定后按依赖顺序连续写完整个 Sprint 并实时推进状态，途中零追问。 |
 | **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |

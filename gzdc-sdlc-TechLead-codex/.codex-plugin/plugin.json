@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-techlead-codex",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: clarifies requirements with PO, authors _sdlc/design/ offline HTML prototypes, locks concrete 7-column Scrum contracts (via local markdown or Outline MCP / $gzdc-sdlc-migrate-outline), dispatches via git pull/push, and executes post-release archive closure — strictly blocked from editing business source code.",
   "author": {
     "name": "jackyaiwu",
@@ -38,7 +38,7 @@
     "termsOfServiceURL": "https://github.com/jackyaiwu/jw-ai-plugins/blob/main/LICENSE",
     "defaultPrompt": [
       "先 git pull 同步最新代码，按 gzdc-sdlc 规范初始化当前项目或规划本迭代任务契约并锁死实施详情",
-      "为当前需求先设计 file:// 本地直开的 HTML 交互原型与流程图，确认后回填至 sprint 任务单并 git push 派单",
+      "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（按拓扑复杂度定性是否产出就近挂载的流程图），确认后回填任务单并 git push 派单",
       "人类 PO 已确认当前版本正式上线，请先 git pull，执行发版三步收口归档并 git push"
     ],
     "brandColor": "#0F766E",

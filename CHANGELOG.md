@@ -5,6 +5,15 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.1] - 2026-12-17
+
+### Changed
+- **原型「存量功能基线先行补齐」硬标准（`AIP-S2.2.1-001`）**：升级 `gzdc-sdlc-design`、`rules/AGENTS.md`、`gzdc-sdlc-scrum` 与 `gzdc-deliverable-auditor`，要求产出或更新 `_sdlc/design/<subproject>/index.html` 时若尚未覆盖所属存量功能模块，必须先从源码 1:1 逆向还原补齐整个功能模块的完整存量基线原型，再叠加本次增量交互，杜绝脱离页面上下文的孤立弹窗或残缺片段原型。
+- **`flow-<topic>.html` 通用拓扑复杂度准入准则（默认免出）与上下文就近挂载规范（`AIP-S2.2.1-002`）**：
+  - 确立以执行拓扑复杂度为准绳的**默认免出**机制：单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI/技术重构一律免出独立流程图；仅在深层嵌套决策拓扑（≥ 2 层条件耦合）、含逆向环路的非线性状态机、异步时序解耦编排或高敏一致性/并发控制链路时产出。
+  - 确立流程图入口**功能单元就近内聚**与**全局壳层严格隔离**空间规范：流程图链接必须内聚挂载于所属具体业务功能单元的局部视图容器内（严禁堆放至全局顶部导航栏、主菜单或全局原型辅助控制条等应用级全局壳层），且返回入口须携带对应视图路由标识或定位锚点实现原位双向回跳。
+  - `gzdc-deliverable-auditor` 同步升级为双向合规审计：既拦截低复杂度免出场景的冗余流程图，也拦截必出场景将流程图入口违规堆放在全局壳层的行为。
+
 ## [2.2.0] - 2026-12-16
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-techlead-claude",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: clarifies requirements with PO, authors _sdlc/design/ offline HTML prototypes, locks concrete 7-column Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline), dispatches via git pull/push, and executes post-release archive closure — strictly blocked from editing business source code.",
   "author": {
     "name": "jackyaiwu"

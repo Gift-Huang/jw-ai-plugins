@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-codex`（清单名：`gzdc-sdlc-codex`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.2.0`
+**当前版本**：`2.2.1`
 
 ---
 
@@ -13,7 +13,7 @@
 
 核心设计准则：
 - **非启用仓库静默待命**：全局安装本插件后，在没有 `_sdlc/` 的普通/临时项目中保持静默待命，绝不阻断常规编码。
-- **零形式主义文档**：砍掉架构图、部署架构图、UI 规范文档、审查报告目录等一切冗余产物，只管研发最核心的三件事——**计划 (`scrum/`)**、**离线直开纯 HTML 原型与双向内链流程图 (`design/`)**、**数据与分环境基础设施部署 (`deploy/`)**。
+- **零形式主义文档**：砍掉架构图、部署架构图、UI 规范文档、审查报告目录等一切冗余产物，只管研发最核心的三件事——**计划 (`scrum/`)**、**完整功能基线离线纯 HTML 原型与默认免出按需流程图 (`design/`)**、**数据与分环境基础设施部署 (`deploy/`)**。
 - **Scrum 双后端（本地文件 vs Outline 云端 MCP）**：初始化时询问用户使用本地 `_sdlc/scrum/` 还是团队自建/云端 **Outline**（`https://github.com/outline/outline`，自动配置 `.codex/config.toml` 并加 `.gitignore`）；本地起步的项目后期也可随时通过 `$gzdc-sdlc-migrate-outline` 一键迁移上云。
 - **交互确认与存量老项目双模接入**：初始化前先盘点并向用户确认不确定元数据；老项目询问用户选择**迁移至 `_sdlc/` 标准结构（`migrate` 并同步全仓引用）**或**通过 `_ref.md` 原位引用（`external_ref`）**。
 
@@ -37,7 +37,7 @@ flowchart TD
         S1["gzdc-sdlc-init<br/>前置确认 · 新老项目初始化 (支持直连 Outline)"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
         S2["gzdc-sdlc-scrum<br/>Task-First 7 列 6 态 Scrum (含 🔵 待验收)"]
-        S3["gzdc-sdlc-design<br/>file:// 离线纯 HTML 原型 ↔ 流程图 HTML"]
+        S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 ↔ 按需就近内链流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (支持通用 02_Seed.sql)"]
         S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 分环境目录)"]
         S8["gzdc-sdlc-qa<br/>独立 git diff 审查 + 测试服实测 + 二合一报告"]
@@ -67,7 +67,7 @@ flowchart TD
 ```text
 gzdc-sdlc-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.2.0 · 单兵全栈版 · solo）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.2.1 · 单兵全栈版 · solo）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
