@@ -1,8 +1,8 @@
 {
   "name": "gzdc-sdlc-qaops-antigravity",
   "displayName": "GZDC SDLC (QaOps)",
-  "version": "2.2.1",
-  "description": "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls candidate commits, audits git diff independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files.",
+  "version": "2.2.2",
+  "description": "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls Sprint {x.y.z} candidate commits, audits git diff (devBranch...{x.y.z}) independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files.",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -10,8 +10,8 @@
   "logo": "assets/logo.svg",
   "repository": "https://github.com/jackyaiwu/jw-ai-plugins",
   "suggestedPrompts": [
-    "先 git pull 拉取最新提测代码，对当前 sprint 中 🔵 待验收 的任务执行独立 git diff 审查与测试环境部署实测，更新状态后 git push 并出具二合一验收报告",
+    "切到当前版本分支 git pull 拉取最新提测代码，对 🔵 待验收 任务执行独立 git diff 审查与测试环境部署实测，更新状态后推送版本分支并出具二合一验收报告",
     "调用 gzdc-deliverable-auditor 与 gzdc-release-gatekeeper (pre-release) 执行版本发版前全量合规与 Go/No-Go 守门核验",
-    "对刚修复重提的任务重新 git pull 执行回归实测与差异复审，输出二合一复验结论"
+    "对刚修复重提的任务在当前版本分支重新 git pull 执行回归实测与差异复审，输出二合一复验结论"
   ]
 }

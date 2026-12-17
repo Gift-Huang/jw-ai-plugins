@@ -7,14 +7,14 @@
 ## 一、极致精简与防漏设计要点
 
 1. **只留三大核心目录（`scrum` / `design` / `deploy`）**：
-   - **`_sdlc/scrum/`**：支持**本地文件模式**（`scrum/README.md`、`backlog.md`、`sprint1.2.3.md`、`completed/`）与 **Outline 云端 MCP 模式**（远端维护同构 7 列 `迭代管理` 文档树，本地仅留 `_sdlc/scrum/_ref.md`，且支持后期 `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline` 一键迁移上云）；纯数字 `{x.y.z}` 版本号，严格执行 **Task-First 改码前先落任务**，归档前先迁出延期任务防丢失。
-   - **`_sdlc/design/`**：按子项目建 `design/<subproject>/`，实行「存量功能基线先行补齐 + 增量叠加」维护 100% 兼容 **`file://` 本地离线双击直开** 的 `index.html` 静态原型；`flow-*.html` 按通用拓扑复杂度默认免出（仅高复杂度非线性/异步拓扑产出），入口内聚挂载于具体业务功能局部容器内并支持带锚点/路由原位双向回跳，零额外说明文档。
+   - **`_sdlc/scrum/`**：支持**本地文件模式**（`scrum/README.md`、`backlog.md`、`sprint1.2.3.md`、`completed/`）与 **Outline 云端 MCP 模式**（远端维护同构 8 列 4 类型 `迭代管理` 文档树，本地仅留 `_sdlc/scrum/_ref.md`，且支持后期 `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline` 一键迁移上云）；纯数字 `{x.y.z}` 版本号，严格执行 **Task-First 改码前先按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 落单**，归档前先迁出延期任务防丢失。
+   - **`_sdlc/design/`**：按子项目建 `design/<subproject>/`，实行「存量功能基线先行补齐 + 增量叠加」维护 100% 兼容 **`file://` 本地离线双击直开** 的 `index.html` 静态原型（既有页明确局部小改静默同步直通，新功能/新页/大幅改版/复杂流程图前置请用户预览确认）；`flow-*.html` 按通用拓扑复杂度默认免出（仅高复杂度非线性/异步拓扑产出），入口内聚挂载于具体业务功能局部容器内并支持带锚点/路由原位双向回跳，零额外说明文档。
    - **`_sdlc/deploy/`**：仅分 **`db/`（数据）** 和 **`infra/`（基础设施）** 两块：
      - `db/<db_id>/`（无库项目设为 `none` 不建此目录）：`full/` + `delta/1.2.3/`，增量支持跨环境通用 `1.2.3_02_Seed.sql`（免去三环境重复复制）及分环境 `1.2.3_02_Seed_{env}.sql`；
      - `infra/`：按共用 `dockerfiles/` + 各环境目录 `local/`、`dev/`、`prd/` 组织，生产环境按需启用 `full/` + `delta/1.2.3/` 双轨。
-2. **防双源漂移的 4 字段极简 `manifest.json`**：
+2. **防双源漂移的极简 `manifest.json`（含按角色分权的 Git / `.WorkTree` 配置）**：
    - 详细项目画像以 `_sdlc/README.md` 为唯一事实源（单体项目 `path` 填 `"."`）；
-   - `_sdlc/manifest.json` 极简到只有 4 个给 Python Hook 用的字段：
+   - `_sdlc/manifest.json` 极简到只有 5 个给 Python Hook 与自动化流程用的字段：
      ```json
      {
        "currentVersion": "1.7.3",
@@ -25,7 +25,12 @@
          "my-server/deploy/k8s/full/",
          "my-admin/deploy/k8s/full/"
        ],
-       "frozenPaths": ["legacy-app/", "legacy-mac/"]
+       "frozenPaths": ["legacy-app/", "legacy-mac/"],
+       "git": {
+         "enabled": true,
+         "devBranch": "develop",
+         "worktreeRoot": "../.WorkTree"
+       }
      }
      ```
 3. **存量老项目双模接入（标准迁移 `migrate` vs `_ref.md` 原位引用）+ 全链路防绕过**：
@@ -42,7 +47,7 @@
 <project-root>/
 └── _sdlc/
     ├── README.md                              # 唯一详细事实源总指引
-    ├── manifest.json                          # 4 字段极简机器保护配置
+    ├── manifest.json                          # 极简机器保护与 Git 配置
     ├── scrum/
     │   ├── README.md                          # 迭代路线图总表
     │   ├── backlog.md

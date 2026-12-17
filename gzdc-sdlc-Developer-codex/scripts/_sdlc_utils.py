@@ -5,6 +5,7 @@ from functools import lru_cache
 import json
 import os
 import re
+import subprocess
 from typing import Optional
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
@@ -185,7 +186,7 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
             return ""
         return (
             f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（总控与架构），严禁直接修改业务源码或单元测试文件 `{clean}`。"
-            "请将确定方案锁定至 `sprint{x.y.z}` 第 7 列「实施详情」后 `git push` 派单给 @Developer 执行"
+            "请将确定方案锁定至 `sprint{x.y.z}` 第 8 列「实施详情」后 `git push` 派单给 @Developer 执行"
             "（若属存量老项目首次接入迁移更新路径引用，请确认是否放行）。"
         )
 
@@ -356,3 +357,53 @@ def matches_sdlc_pattern(rel_posix: str, pattern: str) -> bool:
         return False
     rx = glob_to_regex(pattern)
     return bool(rx and rx.match(clean_rel))
+
+
+def _run_git(root: str, args: list[str], timeout: float = 2.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
+        return proc.returncode == 0, (proc.stdout or "").strip()
+    except Exception:
+        return False, ""
+
+
+def inspect_git_repo(root: str) -> dict:
+    """Inspect local Git repository state for a workspace root without mutating anything."""
+    info = {
+        "is_repo": False,
+        "branches": [],
+        "current_branch": "",
+        "remotes": [],
+    }
+    if not root or not os.path.isdir(root):
+        return info
+
+    ok, out = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
+    if not ok or out.lower() != "true":
+        return info
+
+    info["is_repo"] = True
+
+    ok_cur, cur = _run_git(root, ["symbolic-ref", "--short", "HEAD"])
+    if not ok_cur:
+        _, cur = _run_git(root, ["rev-parse", "--abbrev-ref", "HEAD"])
+    if cur and cur != "HEAD":
+        info["current_branch"] = cur
+
+    ok_br, br_out = _run_git(root, ["branch", "--format=%(refname:short)"])
+    branches = [line.strip() for line in br_out.splitlines() if line.strip()] if ok_br else []
+    if not branches and info["current_branch"]:
+        branches = [info["current_branch"]]
+    info["branches"] = branches
+
+    ok_rem, rem_out = _run_git(root, ["remote"])
+    if ok_rem and rem_out:
+        info["remotes"] = [line.strip() for line in rem_out.splitlines() if line.strip()]
+
+    return info

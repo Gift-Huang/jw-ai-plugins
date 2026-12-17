@@ -133,7 +133,7 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn("默认免出", rules_md)
                 self.assertIn("就近挂载于对应业务功能局部容器内", rules_md)
 
-                # Auditor must enforce baseline completeness, default-exempt topological gating, and contextual link co-location
+                # Auditor must enforce baseline completeness, default-exempt topological gating, contextual link co-location, and 8-column 4-type Scrum
                 auditor_path = (
                     target_dir / "agents" / "gzdc-deliverable-auditor.toml"
                     if host == "codex"
@@ -145,6 +145,8 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn("浅层确定性分流", auditor_text)
                 self.assertIn("深层嵌套决策拓扑", auditor_text)
                 self.assertIn("内聚挂载于目标业务功能单元的局部视图容器内", auditor_text)
+                self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
+                self.assertIn("🛡️ 安全", auditor_text)
 
                 # Design skill (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -161,6 +163,19 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("功能单元就近内聚", design_md)
                     self.assertIn("全局壳层严格隔离", design_md)
                     self.assertIn("状态保持的原位双向回跳", design_md)
+                    self.assertIn("免打断直通", design_md)
+                    self.assertIn("必须前置确认", design_md)
+
+                # Init templates (packaged in solo and tech-lead)
+                if role in ("solo", "tech-lead"):
+                    sprint_tpl = (
+                        target_dir / "skills" / "gzdc-sdlc-init" / "resources" / "sprint.md.tpl"
+                    ).read_text(encoding="utf-8")
+                    backlog_tpl = (
+                        target_dir / "skills" / "gzdc-sdlc-init" / "resources" / "backlog.md.tpl"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", sprint_tpl)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", backlog_tpl)
 
                 # Scrum skill (packaged in solo, tech-lead, developer)
                 if role in ("solo", "tech-lead", "developer"):
@@ -169,6 +184,16 @@ class TestBuildAndManifests(unittest.TestCase):
                     ).read_text(encoding="utf-8")
                     self.assertIn("存量功能基线补齐 + 增量叠加", scrum_md)
                     self.assertIn("免出 flow", scrum_md)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", scrum_md)
+                    for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
+                        self.assertIn(item_type, scrum_md)
+
+                # QA skill (packaged in solo and qa-ops)
+                if role in ("solo", "qa-ops"):
+                    qa_md = (
+                        target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn("负向验证", qa_md)
 
     def test_antigravity_manifests_all_roles(self) -> None:
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
@@ -315,7 +340,7 @@ class TestSessionContextHook(unittest.TestCase):
                 res = run_hook(pdir, "session-context.py", {"cwd": tmp}, ["--host", host])
                 msg = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("待命状态", msg)
-                self.assertNotIn("7 条核心铁律", msg)
+                self.assertNotIn("8 条核心铁律", msg)
 
     def test_sdlc_repo_injects_context_rules_and_roles_per_host(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -356,9 +381,143 @@ class TestSessionContextHook(unittest.TestCase):
                 res = run_hook(pdir, "session-context.py", {"cwd": str(root)}, ["--host", host])
                 ctx = res["hookSpecificOutput"]["additionalContext"]
                 self.assertIn("1.2.0", ctx)
-                self.assertIn("7 条核心铁律", ctx)
+                self.assertIn("8 条核心铁律", ctx)
                 self.assertIn("🔵 待验收", ctx)
                 self.assertIn(expected_mcp, ctx)
+
+    def test_git_workflow_detection_and_configured_states(self) -> None:
+        # 1. No Git repo & unconfigured manifest -> prompts git init / local-only option
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_sdlc_repo(Path(tmp), manifest={"currentVersion": "1.0.3"})
+            res = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
+            msg = res["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("未初始化 Git", msg)
+            self.assertIn("git init", msg)
+            self.assertIn("git.enabled: false", msg)
+
+        # 2. Git repo with 1 branch -> asks whether to use it or cut a new dev branch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_sdlc_repo(Path(tmp), manifest={"currentVersion": "1.0.3"})
+            subprocess.run(["git", "init", "-b", "main"], cwd=root, check=True, capture_output=True)
+            res = run_hook(CLAUDE_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "claude"])
+            msg = res["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("仅有 1 个本地分支 `main`", msg)
+            self.assertIn("切出新分支", msg)
+
+            # 3. Git repo with multiple branches -> lists branches and asks which devBranch to use
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test User"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "checkout", "-b", "develop"], cwd=root, check=True, capture_output=True)
+
+            res_multi = run_hook(CLAUDE_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "claude"])
+            msg_multi = res_multi["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("检测到多个本地分支", msg_multi)
+            self.assertIn("`main`", msg_multi)
+            self.assertIn("`develop`", msg_multi)
+
+            # 4. Configured git.enabled == true -> reports devBranch, .WorkTree, version branch & archive flow
+            (root / "_sdlc" / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "currentVersion": "1.0.3",
+                        "git": {"enabled": True, "devBranch": "develop", "worktreeRoot": "../.WorkTree"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res_enabled = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
+            msg_enabled = res_enabled["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("Git 工作流：已启用", msg_enabled)
+            self.assertIn("`develop`", msg_enabled)
+            self.assertIn("`../.WorkTree`", msg_enabled)
+            self.assertIn("`1.0.3`", msg_enabled)
+
+            # 5. Configured git.enabled == false -> local-only mode without Git prompts
+            (root / "_sdlc" / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "currentVersion": "1.0.3",
+                        "git": {"enabled": False, "devBranch": "", "worktreeRoot": ""},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res_disabled = run_hook(AGY_DIR, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity"])
+            msg_disabled = res_disabled["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("Git 工作流：已禁用", msg_disabled)
+            self.assertIn("纯本地文件修改模式", msg_disabled)
+
+    def test_role_specific_git_session_guidance_no_gate_conflict(self) -> None:
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QaOps-antigravity"
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Unconfigured git: Developer & QaOps must NOT be instructed to write manifest.json
+            root = create_sdlc_repo(Path(tmp), manifest={"currentVersion": "1.0.3"})
+            for role, pdir in (("developer", dev_agy), ("qa-ops", qa_agy)):
+                res = run_hook(
+                    pdir,
+                    "session-context.py",
+                    {"cwd": str(root)},
+                    ["--host", "antigravity", "--role", role],
+                )
+                msg = res["injectSteps"][0]["systemMessage"]["systemMessage"]
+                self.assertIn("无权修改 `manifest.json`", msg)
+                self.assertNotIn("确认后写入 `_sdlc/manifest.json`", msg)
+
+            # Configured git.enabled == true: each role receives its own distinct Git boundary
+            (root / "_sdlc" / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "currentVersion": "1.0.3",
+                        "git": {"enabled": True, "devBranch": "develop", "worktreeRoot": "../.WorkTree"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            msg_tl = run_hook(
+                tl_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "tech-lead"]
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("不建 worktree 改源码", msg_tl)
+            self.assertIn("打 `1.0.3` tag", msg_tl)
+
+            msg_dev = run_hook(
+                dev_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "developer"]
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("git fetch origin --prune", msg_dev)
+            self.assertIn("建 worktree 独立开发并合并回本机 `1.0.3`", msg_dev)
+            self.assertIn("不执行归档合入 `develop`", msg_dev)
+
+            msg_qa = run_hook(
+                qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa-ops"]
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("git fetch origin --prune", msg_qa)
+            self.assertIn("对比 `develop...1.0.3` 独立审查", msg_qa)
+            self.assertIn("不建 worktree、不改业务源码", msg_qa)
+
+    def test_git_worktree_and_archive_rules_propagated_across_all_16_targets(self) -> None:
+        for role, dir_infix, _, _, _ in ROLES_META:
+            for host in HOSTS:
+                target_dir = REPO_ROOT / f"gzdc-sdlc-{dir_infix}{host}"
+                rules_text = (target_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+                self.assertIn("../.WorkTree", rules_text, f"{target_dir}: missing ../.WorkTree rule")
+                self.assertIn("devBranch", rules_text, f"{target_dir}: missing devBranch rule")
+
+                scrum_skill = target_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md"
+                if scrum_skill.is_file():
+                    scrum_text = scrum_skill.read_text(encoding="utf-8")
+                    self.assertIn("git worktree add", scrum_text)
+                    self.assertIn("git worktree remove", scrum_text)
+
+                archive_skill = target_dir / "skills" / "gzdc-sdlc-archive" / "SKILL.md"
+                if archive_skill.is_file():
+                    archive_text = archive_skill.read_text(encoding="utf-8")
+                    self.assertIn("git tag -a {x.y.z}", archive_text)
+                    self.assertIn("git push origin <devBranch>:<devBranch>", archive_text)
+                    self.assertIn("git branch -d {x.y.z}", archive_text)
 
     def test_outline_ref_and_split_brain_warning(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -670,6 +829,86 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 "deny",
                 f"QaOps missed shell bypass: {cmd}",
             )
+
+    def test_sibling_worktree_enforces_path_and_shell_gates_across_roles(self) -> None:
+        dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
+        manifest = {
+            "currentVersion": "1.0.3",
+            "activeSubprojects": ["server", "web"],
+            "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+            "frozenPaths": ["legacy-app/"],
+            "git": {"enabled": True, "devBranch": "develop", "worktreeRoot": "../.WorkTree"},
+        }
+        with tempfile.TemporaryDirectory() as parent_tmp:
+            parent = Path(parent_tmp)
+            main_repo = create_sdlc_repo(parent / "my-app", manifest=manifest)
+            wt_repo = create_sdlc_repo(parent / ".WorkTree" / "my-app" / "PRJ-S1.0.3-001", manifest=manifest)
+            self.assertTrue(wt_repo.is_dir())
+
+            # 1. Legitimate Developer writes & git worktree lifecycle commands -> ALLOWED
+            res_write_ok = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(main_repo),
+                    "tool_name": "Write",
+                    "tool_input": {
+                        "file_path": "../.WorkTree/my-app/PRJ-S1.0.3-001/server/service.py",
+                        "content": "def run(): pass\n",
+                    },
+                },
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_write_ok, {})
+
+            safe_wt_cmds = [
+                'mkdir -p "../.WorkTree/my-app" && git worktree add -b "task/PRJ-S1.0.3-001" "../.WorkTree/my-app/PRJ-S1.0.3-001" "1.0.3"',
+                'git checkout "1.0.3" && git merge --no-ff "task/PRJ-S1.0.3-001"',
+                'git worktree remove "../.WorkTree/my-app/PRJ-S1.0.3-001" && git branch -d "task/PRJ-S1.0.3-001"',
+            ]
+            for cmd in safe_wt_cmds:
+                res_cmd_ok = run_hook(
+                    dev_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "codex", "--role", "developer"],
+                )
+                self.assertEqual(res_cmd_ok, {}, f"Falsely blocked legitimate worktree command: {cmd}")
+
+            # 2. Developer file-tool write to prototype inside sibling .WorkTree -> BLOCKED
+            res_proto_block = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {
+                    "cwd": str(main_repo),
+                    "tool_name": "Write",
+                    "tool_input": {
+                        "file_path": "../.WorkTree/my-app/PRJ-S1.0.3-001/_sdlc/design/web/index.html",
+                        "content": "<html></html>",
+                    },
+                },
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_proto_block["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # 3. Cross-directory shell bypasses from main_repo into sibling .WorkTree -> BLOCKED
+            bypass_cmds = [
+                "echo 'hack' > ../.WorkTree/my-app/PRJ-S1.0.3-001/_sdlc/design/web/index.html",
+                "cat ../.WorkTree/my-app/PRJ-S1.0.3-001/legacy-app/secret.py",
+                "echo '-- alter' >> ../.WorkTree/my-app/PRJ-S1.0.3-001/_sdlc/deploy/db/main/full/full_01_DDL.sql",
+            ]
+            for cmd in bypass_cmds:
+                res_bypass = run_hook(
+                    dev_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "codex", "--role", "developer"],
+                )
+                self.assertEqual(
+                    res_bypass["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"Missed sibling .WorkTree shell bypass: {cmd}",
+                )
 
 
 if __name__ == "__main__":

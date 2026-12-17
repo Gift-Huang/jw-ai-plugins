@@ -5,7 +5,10 @@ description: >-
   restore complete baseline functional prototypes before overlaying incremental UI changes in offline
   file:// compatible index.html, apply general topological complexity thresholds (default-exempt) for
   flow-*.html with contextual functional-unit link co-location and state-preserving return anchors,
-  obtain user confirmation, and link back to sprint{x.y.z} (local markdown or Outline).
+  apply graded user confirmation (auto-sync and proceed without interruption for minor unambiguous
+  adjustments on existing pages; require explicit user preview confirmation for new features/pages,
+  major redesigns, complex flow-*.html topologies, or ambiguous UI specs), and link back to sprint{x.y.z}
+  column 8 '实施详情' (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
 
@@ -67,5 +70,10 @@ _sdlc/design/
    - **全局壳层严格隔离**：**严禁**将特定业务功能的流程图入口提升或堆砌至应用级全局外壳区域（包括全局顶部导航栏、主菜单结构、页脚或全局原型辅助控制条等跨功能公共区域）。
 3. **状态保持的原位双向回跳**：
    - `flow-<topic>.html` 提供的返回入口必须携带目标业务功能在 `index.html` 中的对应视图路由标识或定位锚点（如 `href="./index.html#<target-view>"`），确保点击返回时**原位回到触发该流程的具体功能视图上下文**，而非笼统退回根首页。
-4. **确认与回填**：
-   - 用户预览确认后，将 HTML 路径（免出流程图时显式注明免出）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端 `sprint{x.y.z}` 页面）对应任务（Task）的「实施详情」列，再动手写业务代码。
+4. **分级确认机制与回填（「原型必同步防腐化，确认按改动幅度分两级」）**：
+   - 凡涉及界面或交互变更，`_sdlc/design/<subproject>/index.html` **必须先行同步更新**（确保原型永远与代码保持一致），并将 HTML 路径（免出流程图时显式注明 `免出 flow`）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端页面）对应条目第 8 列「实施详情」。
+   - **是否暂停打断用户预览确认，严格按改动幅度与需求明确度分为两档**：
+     1. **免打断直通（静默更新好原型直接进入编码 / 派单，无需用户二次确认）**：
+        - **同时满足**：① **既有页面内的局部小改**——在已有 Page / 弹窗上调整布局、样式间距、文案、修复 UI 缺陷（`🐛 缺陷`），或增删改含义明确的常规字段/筛选项/按钮；② **需求信息明确**——用户给出的调整位置与预期表现清晰，无交互歧义（注：若该既有页面此前尚无基线原型，仍先逆向源码补齐完整基线再叠加本次小改，同样无需专门停下等待确认）。
+     2. **必须前置确认（产出/更新原型后暂停，请用户双击预览拍板后再编码 / 派单）**：
+        - **命中任一情形**：① **全新功能或新增页面**（新建独立 Page、Tab 视图或核心业务弹窗）；② **大幅改版**（既有页面的核心结构重排或主交互流重构）；③ **涉及复杂流程图**（命中第 3.(b) 必出边界，需新增或修改 `flow-<topic>.html`）；④ **需求存在留白**（用户仅给宏观目标，具体布局、交互路径或字段呈现存在多种理解）。

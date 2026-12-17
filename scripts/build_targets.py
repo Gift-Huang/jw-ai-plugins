@@ -32,7 +32,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.2.1"
+PLUGIN_VERSION = "2.2.2"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -65,8 +65,8 @@ ROLE_CONFIGS: dict[str, dict] = {
         "short_desc": "Ultra-lean 3-domain SDLC workflow & safety hooks (Solo full-stack)",
         "description_tpl": (
             "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: "
-            "scrum/ (7-column 6-state Task-First sprints via local markdown or Outline MCP, plus {migrate_cmd}), "
-            "design/ (baseline-complete offline HTML prototypes with default-exempt, contextually-linked flow-*.html), and deploy/ (db/ + infra/ by environment "
+            "scrum/ (8-column 4-type 6-state Task-First sprints via local markdown or Outline MCP, plus {migrate_cmd}), "
+            "design/ (baseline-complete offline HTML prototypes with graded confirmation and default-exempt, contextually-linked flow-*.html), and deploy/ (db/ + infra/ by environment "
             "with full/delta baselines and _ref.md external references)."
         ),
         "skills": ALL_SKILLS,
@@ -78,7 +78,7 @@ ROLE_CONFIGS: dict[str, dict] = {
         ],
         "role_rules_section": """## 当前角色定位：单兵全栈模式（`solo`）
 
-- 适用于 **1 名开发者 + AI 全流程辅助开发**：当前 Agent 同时承担需求对齐、HTML 原型设计、Sprint 任务管理、代码与增量脚本编写、独立验收自检与上线收口归档。
+- 适用于 **1 名开发者 + AI 全流程辅助开发**：当前 Agent 同时承担 Git 开发分支（`devBranch`）确认、需求对齐、HTML 原型设计、Sprint 任务管理、从 `devBranch` 切出 `{x.y.z}` 版本分支并在项目同级 `../.WorkTree` 按 Task 隔离开发后合并清理 worktree、独立验收自检，以及正式上线后合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支的全闭环收口（若 `git.enabled: false` 则全程仅在本地文件修改）。
 - *(如需临时切换为团队多智能体角色门禁，也可在进程环境变量中传入 `GZDC_SDLC_ROLE=tech-lead|developer|qa-ops`。)*""",
         "readme_intro": "面向 **{host_display}** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。",
     },
@@ -89,9 +89,9 @@ ROLE_CONFIGS: dict[str, dict] = {
         "role_title": "@Tech-Lead 总控与架构版 · tech-lead",
         "short_desc": "SDLC Tech-Lead role plugin: PM + Architect planning, HTML prototypes & release closure",
         "description_tpl": (
-            "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: clarifies requirements with PO, "
-            "authors _sdlc/design/ offline HTML prototypes, locks concrete 7-column Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
-            "dispatches via git pull/push, and executes post-release archive closure — strictly blocked from editing business source code."
+            "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: confirms Git devBranch & clarifies requirements with PO, "
+            "cuts Sprint {{x.y.z}} branch, authors _sdlc/design/ offline HTML prototypes (with graded confirmation), locks concrete 8-column 4-type Scrum contracts (via local markdown or Outline MCP / {migrate_cmd}), "
+            "dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree or editing business source code."
         ),
         "skills": (
             "gzdc-sdlc-init",
@@ -102,28 +102,30 @@ ROLE_CONFIGS: dict[str, dict] = {
         ),
         "agents": ALL_AGENTS,
         "suggested_prompts": [
-            "先 git pull 同步最新代码，按 gzdc-sdlc 规范初始化当前项目或规划本迭代任务契约并锁死实施详情",
-            "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（按拓扑复杂度定性是否产出就近挂载的流程图），确认后回填任务单并 git push 派单",
-            "人类 PO 已确认当前版本正式上线，请先 git pull，执行发版三步收口归档并 git push",
+            "按 gzdc-sdlc 规范初始化当前项目（确认 Git 开发分支 devBranch），或从 devBranch 切出当前版本分支并锁死本迭代任务实施详情后 git push 派单",
+            "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（既有页明确小改同步直通，新功能/新页/大幅改版确认后回填任务单并推送版本分支派单）",
+            "人类 PO 已确认当前版本正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）",
         ],
         "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 总控与大脑：PM + 系统架构师）
 
-1. **串行 Git 接力铁律（防覆盖）**：每次开展规划、更新契约或执行上线归档前，**必须先执行 `git pull`** 同步上一棒最新提交；落盘 `_sdlc/` 变更后**必须执行 `git add` + `git commit` + `git push`**，再通知 `@Developer` 或人类 PO。
+1. **Git 基准分支管理与串行接力铁律（防覆盖）**：
+   - 初始化或未配置 `git` 时，由你向人类 PO 确认是否启用 Git 及选定开发基准分支 `devBranch`，持久化至 `_sdlc/manifest.json` 与 `_sdlc/README.md`（若 `git.enabled: false` 则全流程跳过 Git 命令仅改本地文件）。
+   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push -u origin {x.y.z}` 派单给 `@Developer`；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取 `@Developer` 与 `@QA-Ops` 最新提交。
 2. **职责边界与运动员/裁判员隔离**：
-   - **你负责**：对接人类 PO 澄清需求与技术方案取舍、执行 `gzdc-sdlc-init`、在 `_sdlc/design/` 产出离线直开 HTML 原型与流程图、在活跃 `sprint{x.y.z}` 拆解任务并 100% 锁死第 7 列「实施详情」（初始置为 `⚪ 待开始`）后派单，以及在全部任务经 `@QA-Ops` 验收为 `✅ 已完成` 且获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口。
-   - **硬门禁禁止**：**Hook 全局拦截你直接编写或修改任何业务源码与单元测试文件**——所有编码实现必须通过锁死「实施详情」派单交由 `@Developer` 完成。""",
-        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **{host_display}** 专用插件：专注需求对齐、HTML 原型先行、任务契约拆单与上线收口，**Hook 硬门禁物理禁止下场修改业务源码**。",
+   - **你负责**：对接人类 PO 澄清需求与技术方案取舍、执行 `gzdc-sdlc-init`、在 `_sdlc/design/` 产出离线直开 HTML 原型与流程图（既有页明确局部小改同步原型免打断，新功能/新页/大幅改版/复杂流程图请 PO 预览确认）、在活跃 `sprint{x.y.z}` 按 4 态类型拆解条目并 100% 锁死第 8 列「实施详情」（初始置为 `⚪ 待开始`）后派单，以及获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口（含合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支）。
+   - **硬门禁禁止**：**严禁创建 `.WorkTree` 下场写代码，Hook 全局拦截你直接编写或修改任何业务源码与单元测试文件**——所有编码实现必须派单交由 `@Developer` 完成。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **{host_display}** 专用插件：专注 Git 基准分支治理、需求对齐、HTML 原型先行、任务契约拆单与上线归档合流打 Tag，**Hook 硬门禁物理禁止下场修改业务源码**。",
     },
     "developer": {
         "dir_infix": "Developer-",
         "manifest_infix": "developer-",
         "display_suffix": " (Developer)",
         "role_title": "@Developer 实现与自测版 · developer",
-        "short_desc": "SDLC Developer role plugin: contract-driven coding, unit tests, DB/Infra deltas & self-audit",
+        "short_desc": "SDLC Developer role plugin: .WorkTree isolated coding, unit tests, DB/Infra deltas & self-audit",
         "description_tpl": (
-            "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 3-Agent teams: pulls locked Sprint task contracts, "
-            "implements business code, unit tests, and _sdlc/deploy/ delta SQL/Infra configs, runs local build/lint/tests + deliverable auditor, "
-            "and pushes '🔵 待验收' for @QA-Ops — blocked from altering approved prototypes, manifest baselines, or production full/ assets."
+            "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 3-Agent teams: pulls locked Sprint {{x.y.z}} task contracts, "
+            "develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {{x.y.z}} and removes the worktree, "
+            "runs deliverable auditor, and pushes '🔵 待验收' for @QA-Ops — blocked from altering prototypes, manifest/README baselines, or production full/ assets."
         ),
         "skills": (
             "gzdc-sdlc-scrum",
@@ -132,17 +134,20 @@ ROLE_CONFIGS: dict[str, dict] = {
         ),
         "agents": ("gzdc-deliverable-auditor",),
         "suggested_prompts": [
-            "先 git pull 拉取最新契约，读取当前 sprint 待办任务与已锁定的实施详情，完成业务代码、增量脚本与单元测试并推进至 🔵 待验收后 git push",
-            "先 git pull 查看 @QA-Ops 打回的验收报告与缺陷定位，修复代码并补齐回归单测，自测全绿后重新置为 🔵 待验收并 git push",
+            "切到当前版本分支 git pull 拉取最新契约，在项目同级 ../.WorkTree 按 Task 独立完成业务代码、增量脚本与单测，合并回版本分支并删除 worktree，置为 🔵 待验收后 git push",
+            "切到当前版本分支 git pull 查看 @QA-Ops 打回的缺陷定位，在 ../.WorkTree 建任务 worktree 修复并补回归单测，合并回版本分支清理 worktree 后重新置为 🔵 待验收并 git push",
             "提测 git push 前，请调用 gzdc-deliverable-auditor 自检本次改动与 _sdlc 契约是否完全对齐",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者）
+        "role_rules_section": """## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者 · 独立电脑/服务器运行）
 
-1. **串行 Git 接力铁律（防覆盖）**：每次领单编码或修复打回缺陷前，**必须先执行 `git pull`** 拉取 `@Tech-Lead` 最新契约或 `@QA-Ops` 验收状态；本地编译/Lint/单测全绿并更新状态后，**必须执行 `git add` + `git commit` + `git push`**，再通知 `@QA-Ops` 验收。
+1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
+   - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
+   - **开工防卡旧版三步同步**：每次领单或修复打回缺陷前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约。
+   - **本机 `.WorkTree` 隔离开发与合并推送**：`.WorkTree` 仅在你本机可见（其他角色的服务器看不到），每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 开发自测；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，再通知 `@QA-Ops`。
 2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 7 列「实施详情」与 `_sdlc/design/` HTML 原型，在工作分支编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
-   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并在群内反馈 `@Tech-Lead`；**Hook 全局禁止你篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务直接标为 `✅ 已完成` 或 `🟢 已上线`**。""",
-        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **{host_display}** 专用插件：严格按已锁定契约编码与本地自测，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
+   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型，编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
+   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并反馈 `@Tech-Lead`；**Hook 全局禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下使用项目同级 `../.WorkTree` 隔离开发各 Task 并合并清理，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
     },
     "qa-ops": {
         "dir_infix": "QaOps-",
@@ -151,8 +156,8 @@ ROLE_CONFIGS: dict[str, dict] = {
         "role_title": "@QA-Ops 守门与验证版 · qa-ops",
         "short_desc": "SDLC QA-Ops role plugin: independent git diff review, dev test deployment & 2-in-1 report",
         "description_tpl": (
-            "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls candidate commits, "
-            "audits git diff independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' "
+            "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls Sprint {{x.y.z}} candidate commits, "
+            "audits git diff (devBranch...{{x.y.z}}) independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' "
             "to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files."
         ),
         "skills": ("gzdc-sdlc-qa",),
@@ -161,17 +166,19 @@ ROLE_CONFIGS: dict[str, dict] = {
             "gzdc-release-gatekeeper",
         ),
         "suggested_prompts": [
-            "先 git pull 拉取最新提测代码，对当前 sprint 中 🔵 待验收 的任务执行独立 git diff 审查与测试环境部署实测，更新状态后 git push 并出具二合一验收报告",
+            "切到当前版本分支 git pull 拉取最新提测代码，对 🔵 待验收 任务执行独立 git diff 审查与测试环境部署实测，更新状态后推送版本分支并出具二合一验收报告",
             "调用 gzdc-deliverable-auditor 与 gzdc-release-gatekeeper (pre-release) 执行版本发版前全量合规与 Go/No-Go 守门核验",
-            "对刚修复重提的任务重新 git pull 执行回归实测与差异复审，输出二合一复验结论",
+            "对刚修复重提的任务在当前版本分支重新 git pull 执行回归实测与差异复审，输出二合一复验结论",
         ],
-        "role_rules_section": """## 当前专属角色章程：`@QA-Ops`（Agent 3 · 守门与验证：Code Reviewer + 测试工程师 + 测试环境部署员）
+        "role_rules_section": """## 当前专属角色章程：`@QA-Ops`（Agent 3 · 守门与验证：Code Reviewer + 测试工程师 + 测试环境部署员 · 独立电脑/服务器运行）
 
-1. **串行 Git 接力铁律（防覆盖）**：每次开始审查与部署测试前，**必须先执行 `git pull`** 拉取 `@Developer` 最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），**必须执行 `git add` + `git commit` + `git push`**，再在群内输出二合一验收报告。
+1. **跨机器版本分支同步接力铁律（防卡旧分支与防覆盖）**：
+   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化；多角色跨服务器协作通过远端 `origin` 接力。
+   - **验收前防卡旧版三步同步**：每次审查与部署测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取 `@Developer` 已合并推送的最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），在 `{x.y.z}` 执行 **`git add` + `git commit` + `git push origin {x.y.z}`**，再输出二合一验收报告。
 2. **运动员 / 裁判员绝对物理隔离**：
-   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查 `git diff`（配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
-   - **硬门禁禁止**：**Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。""",
-        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **{host_display}** 专用插件：专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。",
+   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
+   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。""",
+        "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 待测版本分支专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。",
     },
 }
 
@@ -302,7 +309,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── assets/
 │   └── logo.svg                        # 插件图标
 ├── rules/
-│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 角色章程 + 7 条研发铁律
+│   └── AGENTS.md                       # 常驻全局规则：按需激活边界 + 角色章程 + 8 条研发铁律
 ├── hooks.json                          # Hook 绑定配置（SessionStart + PreToolUse 读写/命令门禁，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 SOP 技能 / 命令
@@ -317,7 +324,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── assets/
 │   └── logo.svg                        # 插件图标
 ├── rules/
-│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库自动按需注入）
+│   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库自动按需注入）
 ├── hooks/
 │   └── hooks.json                      # Claude Code Hook 配置（基于 ${{CLAUDE_PLUGIN_ROOT}}，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
@@ -334,7 +341,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── assets/
 │   └── logo.svg                        # 插件图标
 ├── rules/
-│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
+│   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── hooks.json                          # Codex 插件 Hook 配置（拦截 apply_patch / Bash / 角色越界，--role {role}）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 $gzdc-sdlc-* 调用）
@@ -347,7 +354,7 @@ def build_layout_tree(host: str, role: str, dir_name: str) -> str:
 ├── assets/
 │   └── logo.svg                        # 扩展图标
 ├── rules/
-│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
+│   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # {skill_count} 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
 ├── agents/                             # {agent_count} 个 Qwen Code Subagents（含只读工具隔离）
@@ -1058,16 +1065,16 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
     )
 
     all_rows = {
-        "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库，向你确认短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |",
-        "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能容器内就近挂载且原位回跳的 `flow-*.html`。 |",
-        "scrum_lead": f"| **需求拆单与锁死实施详情** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，拆解本迭代任务并锁死实施详情后 git push 派单` | 对接 PO 澄清细节并在 `sprint{{x.y.z}}` 锁死第 7 列「实施详情」（置为 `⚪ 待开始`），推送远端派单。 |",
-        "scrum_solo": f"| **需求拆单与整 Sprint 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 预检补齐所有未决「实施详情」后，按依赖一气呵成完成代码与测试并同步 6 态进度。 |",
-        "scrum_dev": f"| **领单编码自测与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `先 git pull，按当前 sprint 已锁定的实施详情完成开发自测并置为 🔵 待验收后 git push` | 读取锁定契约编写业务代码与单测，自测全绿后将任务状态更新为 `🔵 待验收` 并推送提测。 |",
+        "init": f"| **项目初始化 / 老项目接入** | `{cmd_prefix}gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库与 Git 分支状态，向你确认是否启用 Git 与开发分支 `devBranch`、短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |",
+        "design": f"| **产品原型与按需流程图先行** | `{cmd_prefix}gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开；既有页明确小改同步直通，新功能/新页/大幅改版请用户确认）；复杂拓扑按需生成局部就近挂载且原位回跳的 `flow-*.html`。 |",
+        "scrum_lead": f"| **切版本分支与锁死实施详情** | `{cmd_prefix}gzdc-sdlc-scrum` | `从开发分支切出当前版本分支，拆解本迭代任务并锁死实施详情后 git push 派单` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，按 4 态类型定性并在 `sprint{{x.y.z}}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`），提交推送派单。 |",
+        "scrum_solo": f"| **需求拆单与 `.WorkTree` 开发** | `{cmd_prefix}gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{{x.y.z}}` 分支，预检补齐「实施详情」后在项目同级 `../.WorkTree` 按 Task 独立开发、合并回 `{{x.y.z}}` 并删除 worktree。 |",
+        "scrum_dev": f"| **`.WorkTree` 领单编码与提测** | `{cmd_prefix}gzdc-sdlc-scrum` | `切到当前版本分支 git pull，在 ../.WorkTree 按 Task 完成开发自测合并后置为 🔵 待验收并 git push` | 同步 `{{x.y.z}}` 锁定契约，各 Task 在项目同级 `../.WorkTree` 独立开发并合并回 `{{x.y.z}}`、删除 worktree，自测全绿后更新为 `🔵 待验收` 并推送提测。 |",
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
-        "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
-        "qa": f"| **独立审查、测试服实测与二合一报告** | `{cmd_prefix}gzdc-sdlc-qa` | `先 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 独立挑刺审查代码 + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |",
-        "archive": f"| **发版把关与上线三步收口** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档当前 Sprint、自动创建下一版本 `sprint{{next}}` 并终审。 |",
+        "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
+        "qa": f"| **独立审查、测试服实测与二合一报告** | `{cmd_prefix}gzdc-sdlc-qa` | `切到当前版本分支 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 在 `{{x.y.z}}` 分支独立挑刺审查 `git diff` + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |",
+        "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送远端后删除本地 `{{x.y.z}}` 分支。 |",
     }
 
     if role == "solo":
@@ -1220,14 +1227,15 @@ def build_host_readme(target_dir: Path, host: str, role: str) -> None:
     dir_name, manifest_name, display_name = get_target_names(role, host)
 
     common_tree = """```text
+../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、子项目矩阵(active/inactive)、环境表、托管模式
-    ├── manifest.json                        # 4 字段极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths）
+    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境表、托管模式
+    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/

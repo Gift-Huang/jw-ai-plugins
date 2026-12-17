@@ -25,7 +25,7 @@ tools: [read_file, write_file, edit_file, run_command, call_mcp_tool]
 
 执行纯只读扫描，向主 Agent 返回结构化盘点摘要：
 1. **项目与子项目识别**：推断项目名称与建议的 3 字母短码（`projectCode`）；识别单体根项目（`path: "."`）或多子项目目录、各端类型、`has_ui` 属性，以及 `AGENTS.md` / `README.md` 中声明的 `inactive` 冻结子项目。
-2. **版本号与环境推断**：从 `git tag`、存量 `delta/` 或包配置推断当前基准版本并提取为纯数字 `{x.y.z}`（无法识别时建议 `0.1.0`）；识别现有环境（如 `local`、`dev`、`prd`）及数据库情况（有库如 `main` 或无库 `none`）。
+2. **版本号、Git 分支与环境推断**：检查是否为 Git 仓库以及本地分支清单（无 Git / 单分支 / 多分支）与 remote 状态；从 `git tag`、存量 `delta/` 或包配置推断当前基准版本并提取为纯数字 `{x.y.z}`（无法识别时建议 `0.1.0`）；识别现有环境（如 `local`、`dev`、`prd`）及数据库情况（有库如 `main` 或无库 `none`）。
 3. **存量资产与引用链路定位**：
    - 定位既有计划文档（如本地 `TODO.md`、`sprint*`）、静态 HTML 原型（`design/`）、数据库脚本目录（`db/`）及基础设施配置（`Dockerfile`、`docker-compose*`、`k8s/`、部署脚本）；
    - 检索哪些脚本或文档（Compose、CI、`deploy.sh`、`AGENTS.md`、自定义 Skills 等）引用了上述路径，评估迁移影响面。
@@ -38,11 +38,11 @@ tools: [read_file, write_file, edit_file, run_command, call_mcp_tool]
 严格按照主 Agent 传入的**用户已确认参数**与**接入模式决策（`migrate` 或 `external_ref`，支持按模块组合）**执行：
 
 ### 1. 生成顶层事实源与机器配置
-- `_sdlc/README.md`：写入已确认的项目名称、`projectCode`、纯数字基准版本、子项目注册矩阵（`active`/`inactive`、`has_ui`）、环境表及各模块实际托管模式（`native`、`outline` 或 `external_ref`）。
-- `_sdlc/manifest.json`：写入 4 个极简字段（`currentVersion`、`activeSubprojects`、`protectedFullPaths`［含 `_sdlc/deploy/**/full/` 及所有 `external_ref` 保留在外部的 `.../full/` 路径］、`frozenPaths`［所有 `inactive` 子项目路径］）。
+- `_sdlc/README.md`：写入已确认的项目名称、`projectCode`、纯数字基准版本、Git 工作流模式与开发基准分支（`devBranch`、`../.WorkTree`）、子项目注册矩阵（`active`/`inactive`、`has_ui`）、环境表及各模块实际托管模式（`native`、`outline` 或 `external_ref`）。
+- `_sdlc/manifest.json`：写入极简机器配置（`currentVersion`、`activeSubprojects`、`protectedFullPaths`［含 `_sdlc/deploy/**/full/` 及所有 `external_ref` 保留在外部的 `.../full/` 路径］、`frozenPaths`［所有 `inactive` 子项目路径］、`git`［`enabled`、`devBranch`、`worktreeRoot`］）。
 
 ### 2. 初始化 Scrum 计划（公共步骤，按用户选定的本地或 Outline 模式）
-- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`、活跃 `sprint{x.y.z}.md`（纯数字版本号、固定 7 列、6 态图标枚举）与 `completed/`，并按需迁入旧本地计划；
+- **本地模式（`native`）**：在 `_sdlc/scrum/` 生成 `README.md`、`backlog.md`、活跃 `sprint{x.y.z}.md`（纯数字版本号、固定 8 列含 4 态类型、6 态图标枚举）与 `completed/`，并按需迁入旧本地计划；
 - **Outline 模式（`outline`）**：通过 `outline` MCP 在云端创建/复用 `迭代管理`、`Backlog`、`sprint{x.y.z}`、`completed`（正文不带 H1，`fullWidth: true`），本地仅留 `_sdlc/scrum/_ref.md`（严禁把 Token 写入 `_ref.md`）。
 
 ### 3. 存量资产（`design / db / infra`）落地分支

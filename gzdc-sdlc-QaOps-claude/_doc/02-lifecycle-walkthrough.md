@@ -11,47 +11,47 @@ sequenceDiagram
     autonumber
     actor User as 开发者 / 用户
     participant Hook as Python Hooks (门禁与注入)
-    participant Main as 主 Agent (7 条铁律 + 7 Skills)
+    participant Main as 主 Agent (8 条铁律 + 按角色裁剪 Skills)
     participant Sub as 专职 Subagents (接入 / 审计 / 守门)
 
-    Note over User,Sub: 阶段 1：前置询问确认 + 三域初始化 / 老项目标准迁移或原位接入
-    Hook->>Main: SessionStart 多工作区回溯注入版本、冻结路径与活跃 sprint
+    Note over User,Sub: 阶段 1：前置询问确认（含 Git 开发分支 devBranch） + 三域初始化 / 老项目接入
+    Hook->>Main: SessionStart 注入版本、冻结路径、活跃 sprint 及按角色分权的 Git 状态
     User->>Main: "按 gzdc-sdlc 极简规范初始化或接入当前项目"
     alt 全新项目
-        Main->>User: 询问确认不确定参数 + Scrum 选 Outline(URL/Token) 还是本地
-        User-->>Main: 确认参数与 Scrum 托管方式
-        Main->>Main: gzdc-sdlc-init 按确认参数建 _sdlc/ (若选 Outline 则配 .mcp.json + 远端建树 + 留 _ref.md)
+        Main->>User: 询问确认是否启用 Git 与开发分支 devBranch + 不确定参数 + Scrum 选 Outline 还是本地
+        User-->>Main: 确认参数（若不启用 Git 则记 git.enabled: false 仅改本地文件）
+        Main->>Main: gzdc-sdlc-init 按确认参数配置 Git 分支并建 _sdlc/
     else 已有项目
-        Main->>Sub: 调用 gzdc-project-onboarder (discover 只读盘点存量资产与引用脚本，零文件写入)
-        Sub-->>Main: 返回推断参数、存量资产与迁移影响面
-        Main->>User: 询问确认参数 + Scrum 选 Outline/本地 + 存量资产选「标准迁移 (migrate)」或「原位引用 (_ref.md)」
+        Main->>Sub: 调用 gzdc-project-onboarder (discover 只读盘点 Git 分支、存量资产与引用脚本)
+        Sub-->>Main: 返回推断参数、Git 分支状态、存量资产与迁移影响面
+        Main->>User: 询问确认开发分支 devBranch + 参数 + Scrum 选 Outline/本地 + 存量资产选 migrate 或 _ref.md
         User-->>Main: 确认参数与模式
-        Main->>Sub: 调用 gzdc-project-onboarder (apply 执行标准迁移或建 _ref.md，Scrum 按选定落地本地或 Outline)
+        Main->>Sub: 调用 gzdc-project-onboarder (apply 执行标准迁移或建 _ref.md，落盘 Git 与 Scrum 配置)
     end
 
-    Note over User,Sub: 阶段 2：前置锁死「实施详情」与 file:// 离线 HTML 原型先行
-    User->>Main: 添加 Task / 提出修改 / 或指令"开始做整个 Sprint"
-    Main->>Main: gzdc-sdlc-scrum 预检单条或整 Sprint 所有待办 Task 的「实施详情」
-    Main->>User: 对缺失具体方案或有疑问的 Task 逐个询问拍板 (+ 请用户双击预览确认 index.html ↔ flow-*.html)
-    User-->>Main: 逐项拍板确认
-    Main->>Main: 将确定方案与 HTML 路径全部回填锁死至 sprint1.2.3「实施详情」列
+    Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死第 8 列「实施详情」与 HTML 原型
+    User->>Main: 添加条目 (需求/缺陷/优化/安全) / 提出修改 / 或指令"开始做整个 Sprint"
+    Main->>Main: (git.enabled 时) 从 devBranch 切出 1.2.3 版本分支；预检待办条目「实施详情」并同步更新 index.html 原型
+    Main->>User: 对缺失方案的条目询问拍板 (+ 新功能/新页/大幅改版/复杂 flow-*.html 请用户预览确认；既有页明确小改免打断直通)
+    User-->>Main: 拍板确认 (如命中前置确认门槛)
+    Main->>Main: 将确定方案与 HTML 路径回填锁死至 sprint1.2.3 第 8 列「实施详情」（并在 1.2.3 分支提交干净基线）
 
-    Note over User,Sub: 阶段 3：整 Sprint 连续自治编码与 DB / Infra 演进（写码期零追问）
-    Main->>Main: 按依赖顺序一气呵成完成整 Sprint 多端代码 + 增量脚本 + 测试，实时同步各 Task 状态
-    Note right of Hook: 偷读/修改冻结端 · 误改内外部 full/ (含 Shell 重定向绕过)<br/>_ref.md 双写 · 免 TABLE TRUNCATE / Git 强推等均强制弹窗拦截
+    Note over User,Sub: 阶段 3：项目同级 ../.WorkTree 按 Task 隔离开发、合并回 {x.y.z} 并清理 Worktree
+    Main->>Main: 按依赖顺序为各 Task 在 ../.WorkTree/<repo>/<TaskID> 建 worktree 完成代码+增量脚本+测试 -> merge 回 1.2.3 -> 删除 worktree
+    Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
     Note over User,Sub: 阶段 4：提交前只读审计
     Main->>Sub: 调用 gzdc-deliverable-auditor (校验双源一致性 / scrum / HTML / deploy)
     Sub-->>Main: 返回 PASS 或 BLOCKED
     Main->>Main: 修复 Blocker 直至 PASS
 
-    Note over User,Sub: 阶段 5：发版把关与上线三步收口
+    Note over User,Sub: 阶段 5：发版把关与上线归档合流（Full 合流 + 归档 Sprint + Merge devBranch + Tag + Push + 删版本分支）
     Main->>Sub: 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO
     User->>Main: "当前版本已正式上线，请执行发版收口"
     Main->>Hook: gzdc-sdlc-archive 将 DB (含通用 Seed 多环境同步) 与双轨 Infra 合流写入 full/
     Hook->>User: 弹窗确认允许更新生产全量基线 full/
     User-->>Hook: 批准放行
-    Main->>Main: 迁出未上线延期任务 -> sprint1.2.3 归档 completed (本地或 Outline) -> 自动建 sprint1.2.4 并同步 _ref.md/版本号
+    Main->>Main: 迁出延期任务 -> sprint1.2.3 归档 completed -> 建 sprint1.2.4 同步版本号 -> (git.enabled 时) merge 1.2.3 回 devBranch + 打 1.2.3 Tag + push 远端 devBranch + 删本地 1.2.3 分支
     Main->>Sub: 调用 gzdc-release-gatekeeper (post-release) -> 输出 ARCHIVE PASS
 ```
 
@@ -65,5 +65,5 @@ sequenceDiagram
    > `/gzdc-sdlc-qaops-claude:gzdc-sdlc-migrate-outline`（或：`把当前项目的本地 _sdlc/scrum 迁移到 Outline`）
 3. **提交代码前交付物合规自检**：
    > `请使用 gzdc-deliverable-auditor 检查当前任务的 _sdlc 产出物（scrum / design / deploy）是否已落实`
-4. **版本正式上线后三步收口归档**：
-   > `当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代）并由 gzdc-release-gatekeeper 核验`
+4. **版本正式上线后收口归档（含 Git 合流、打 Tag、推送与删版本分支）**：
+   > `当前版本已正式上线，请执行发版收口（full 合流、Sprint 归档、创建下个迭代、合并回开发分支打 Tag 推送并删除本地版本分支）并由 gzdc-release-gatekeeper 核验`

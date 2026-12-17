@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Qwen Code)  
 **插件标识**：`gzdc-sdlc-qwen`（清单名：`gzdc-sdlc-qwen`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.2.1`
+**当前版本**：`2.2.2`
 
 ---
 
@@ -24,24 +24,24 @@
 ```mermaid
 flowchart TD
     subgraph L4["第 4 层：同步硬门禁与上下文注入 (Hooks + Python Scripts)"]
-        H1["SessionStart: session-context.py<br/>多工作区回溯 · 非 _sdlc 静默待命 · 注入版本/冻结端/活跃 sprint 及违规命名告警"]
-        H2["PreToolUse: guard-sdlc-paths.py<br/>拦截冻结子项目读写检索 · 拦截 _ref.md 双写 · 保护内外部 full/ (空注释初始化免弹窗)"]
-        H3["PreToolUse: guard-dangerous-cmd.py<br/>拦截删库(含免 TABLE TRUNCATE)/删云资源/Git 强推 + 拦截 Shell 绕过写 full/ 与触碰冻结端"]
+        H1["SessionStart: session-context.py<br/>多工作区回溯 · 非 _sdlc 静默待命 · 注入版本/冻结端/活跃 sprint 及按角色分权的 Git/Worktree 状态"]
+        H2["PreToolUse: guard-sdlc-paths.py<br/>拦截冻结子项目读写检索 · 拦截 _ref.md 双写 · 保护内外部 full/ (含同级 .WorkTree 内门禁生效)"]
+        H3["PreToolUse: guard-dangerous-cmd.py<br/>拦截删库/删云资源/Git 强推 + 拦截主仓与同级 .WorkTree 内的 Shell 绕过写 full/ 与触碰冻结端"]
     end
 
     subgraph L1["第 1 层：常驻全局铁律 (rules/AGENTS.md)"]
-        R["7 条极简纪律<br/>按需激活 · 三域隔离 · _ref.md 引用 · 冻结避让 · Task-First 纯数字版本 · file:// 双向 HTML · DB/Infra 双轨"]
+        R["8 条极简纪律<br/>按需激活 · 三域隔离 · Git 版本分支与 .WorkTree 隔离开发 · Task-First 纯数字版本 · file:// 原型 · DB/Infra 双轨"]
     end
 
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
-        S1["gzdc-sdlc-init<br/>前置确认 · 新老项目初始化 (支持直连 Outline)"]
+        S1["gzdc-sdlc-init<br/>前置确认 Git 开发分支 · 新老项目初始化 (支持直连 Outline)"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
-        S2["gzdc-sdlc-scrum<br/>Task-First 7 列 6 态 Scrum (含 🔵 待验收)"]
-        S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 ↔ 按需就近内链流程图"]
+        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 6 态 Scrum"]
+        S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (分级确认) ↔ 按需就近内链流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (支持通用 02_Seed.sql)"]
         S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 分环境目录)"]
-        S8["gzdc-sdlc-qa<br/>独立 git diff 审查 + 测试服实测 + 二合一报告"]
-        S6["gzdc-sdlc-archive<br/>Full 合流 + 迁出延期任务归档 + 自动建下个迭代"]
+        S8["gzdc-sdlc-qa<br/>{x.y.z} 分支独立 git diff 审查 + 测试服实测 + 二合一报告"]
+        S6["gzdc-sdlc-archive<br/>Full 合流 + 归档 Sprint + 合入 devBranch 打 Tag 推送并删本地版本分支"]
     end
 
     subgraph L3["第 3 层：3 个专职子智能体 (agents/)"]
@@ -66,12 +66,12 @@ flowchart TD
 
 ```text
 gzdc-sdlc-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.1 · 单兵全栈版 · solo）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.2 · 单兵全栈版 · solo）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标
 ├── rules/
-│   └── AGENTS.md                       # 角色章程 + 7 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
+│   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
 ├── skills/                             # 8 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
 ├── agents/                             # 3 个 Qwen Code Subagents（含只读工具隔离）

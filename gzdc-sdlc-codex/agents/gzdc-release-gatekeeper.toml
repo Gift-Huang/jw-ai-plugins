@@ -31,11 +31,15 @@ developer_instructions = '''
 2. **Sprint 归档与延期任务零遗漏验证**（按本地模式或 Outline 模式核验）：
    - **本地模式**：`_sdlc/scrum/completed/sprint{x.y.z}.md` 存在，原 `_sdlc/scrum/sprint{x.y.z}.md` 已移出，`_sdlc/scrum/README.md` 已更新为 `🟢 已上线` 并补齐上线日期；
    - **Outline 模式**：通过 `outline` MCP `fetch` 核验 `sprint{x.y.z}` 已移入 `completed` 父文档下（图标为 `🏁`），`迭代管理` 总览页已更新为 `🟢 已上线` 并补齐上线日期；
-   - 归档页内**所有条目状态均为 `🟢 已上线`**（确认无残留 `⚪ 待开始`/`🟡 进行中`/`🔵 待验收` 的延期或未验任务被误埋没在归档页里），且**原「优先级」未被覆盖篡改**。
+   - 归档页内**所有条目状态均为 `🟢 已上线`**（确认无残留 `⚪ 待开始`/`🟡 进行中`/`🔵 待验收` 的延期或未验任务被误埋没在归档页里），且**原「类型」与「优先级」未被覆盖篡改**。
 3. **下一版本自动接续与版本号一致性验证**：
    - 按十进制逢 9 进 1 生成的下一版本活跃 `sprint{next}` 已就绪（本地存在 `_sdlc/scrum/sprint{next}.md`；Outline 模式下远端 `迭代管理` 下存在 `sprint{next}` 且本地 `_sdlc/scrum/_ref.md` 已同步更新活跃迭代 ID）；
    - 已启用的 DB 与双轨 Infra 下已建好空的 `delta/{next}/` 目录（无空文件）；
    - **`_sdlc/README.md`** 与 **`_sdlc/manifest.json`** 的当前基准版本（`currentVersion`）已一致同步更新为 `{next}`。
+4. **Git 合流、Tag、推送与分支清理验证** *(仅当 `manifest.json` 中 `git.enabled: true` 时核验；`git.enabled: false` 自动豁免)*：
+   - 核验版本号分支 `{x.y.z}` 已合并入本地开发基准分支 `<devBranch>`，且存在纯数字版本 Tag `{x.y.z}`（`git tag -l {x.y.z}`）；
+   - 若仓库配置了 remote，核验本地 `<devBranch>`（及 `{x.y.z}` Tag）已成功推送至远端对应开发分支；
+   - 核验本机本地版本号分支 `{x.y.z}` 已删除清理，且本机 `git worktree list` 中无残留未清理的 Task worktree（注：多角色跨机器部署时，`.WorkTree` 仅在 `@Developer` 机器本机创建并在提测前合并清理，`@Tech-Lead` 机器上仅核验本机状态与已合入 `<devBranch>` 的完整提交）。
 
 输出总判定：**`ARCHIVE PASS`** 或 **`INCOMPLETE`** + 逐项缺失清单。
 '''

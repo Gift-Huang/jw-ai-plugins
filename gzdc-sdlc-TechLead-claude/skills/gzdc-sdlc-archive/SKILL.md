@@ -5,10 +5,11 @@ description: >-
   (1) merge DB (including universal 02_Seed.sql and per-env 02_Seed_{env}.sql) and dual-track Infra delta/{x.y.z}/ into full/,
   (2) migrate any deferred unfinished tasks out before archiving sprint{x.y.z} into completed (in local _sdlc/scrum/completed/ or Outline MCP completed page),
   (3) auto-create next sprint{next} and sync _sdlc/README.md, manifest.json (and _sdlc/scrum/_ref.md if Outline),
-  and (4) verify with gzdc-release-gatekeeper.
+  (4) when git.enabled is true, merge local version branch {x.y.z} into devBranch, create version tag {x.y.z}, push devBranch (and tag) to remote, and delete local {x.y.z} branch after all succeed,
+  and (5) verify with gzdc-release-gatekeeper.
 ---
 
-# 发版上线与三步收口归档闭环 (`gzdc-sdlc-archive`)
+# 发版上线与收口归档闭环 (`gzdc-sdlc-archive`)
 
 > **触发前提**：仅在版本 `{x.y.z}`（统一纯数字格式）已完成目标环境部署验证并**经用户明确确认正式上线**后执行。未上线前严禁提前合流 `full/` 或归档 Sprint。
 
@@ -23,7 +24,9 @@ description: >-
 
 ---
 
-## 阶段 B：确认上线后三步收口（Post-Release）
+## 阶段 B：确认上线后收口归档（Post-Release · 仅 `solo` / `@Tech-Lead` 执行）
+
+> **前置同步（`git.enabled: true` 时必做）**：动手改任何归档文件前，先切换到本次归档的纯数字版本分支 `{x.y.z}`——若存在远端分支（如多角色运行在不同电脑/服务器），**必须先执行 `git fetch origin --prune && git checkout {x.y.z} && git pull origin {x.y.z}`** 拉取 `@Developer` 已从其机器 worktree 合并推送的代码与 `@QA-Ops` 最终验收状态；同时在本机执行 `git worktree list` 确认本机无残留未合并 worktree（`solo` 同机模式必查；多角色异机模式下 `.WorkTree` 仅在 `@Developer` 机器上创建并已在提测前合并清理）。
 
 ### 第 1 步：DB 与双轨 Infra 的 Delta 合流至 Full
 遍历已启用的数据库实例（若 `数据库实例: none` 则跳过 DB 合流）与启用了 `full/delta` 双轨的 Infra 目录（若存在 `_ref.md`，在其指向的原物理路径执行合流）：
@@ -39,7 +42,7 @@ description: >-
 
 ### 第 2 步：延期任务迁出与 Sprint 归档（区分本地模式与 Outline 模式）
 1. **先迁出未上线延期任务（防埋没丢失）**：检查活跃 `sprint{x.y.z}` 中是否存在未随本次版本上线的延期条目（如 `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`）；若有，**必须先将其移入下一版本 `sprint{next}`（或退回 `Backlog` 并置为 `📥 待排期`，严格保持其已锁定的任务 ID 不变）**。
-2. 将 `sprint{x.y.z}` 中所有本次实际发布条目的「状态」改为 `🟢 已上线`（**严格保持原「优先级」不变**）。
+2. 将 `sprint{x.y.z}` 中所有本次实际发布条目的「状态」改为 `🟢 已上线`（**严格保持原「类型」与「优先级」不变**）。
 3. **归档移动**：
    - **本地模式（无 `_sdlc/scrum/_ref.md`）**：将 `sprint{x.y.z}.md` 移入 `_sdlc/scrum/completed/sprint{x.y.z}.md`，并更新 `_sdlc/scrum/README.md` 状态（`🟢 已上线`）、上线日期与归档链接。
    - **Outline 模式（存在 `_sdlc/scrum/_ref.md`）**：通过 `outline` MCP 调用 `move_document` 将 `sprint{x.y.z}` 移动至 `completed` 父文档下，调用 `update_document` 将页面图标由 `🚀` 改为 `🏁`，并更新 `迭代管理` 总览页的路线图状态（`🟢 已上线`）与上线日期。
@@ -51,8 +54,36 @@ description: >-
 2. 在已启用的数据库与双轨 Infra 目录下创建空目录 `delta/{next}/`（不建空 `.sql` / `.yaml`）；
 3. 同步更新 **`_sdlc/README.md`** 与 **`_sdlc/manifest.json`** 的当前基准版本（`currentVersion`）为 `{next}`。
 
+### 第 4 步：Git 版本分支合流、打 Tag、推送远端与清理本地版本分支（仅 `git.enabled: true`）
+读取 `_sdlc/manifest.json` 中的 `git` 配置：
+- 若 `git.enabled == false`（纯本地文件模式）：跳过本步，直接进入阶段 C。
+- 若 `git.enabled == true`（设开发基准分支为 `<devBranch>`，本次归档版本为 `{x.y.z}`）：
+  1. **收口提交**：将第 1~3 步产生的归档收口改动提交至当前本地版本分支 `{x.y.z}`（`git add` + `git commit -m "chore(archive): close sprint {x.y.z} and prepare {next}"`），确保 `{x.y.z}` 工作区完全干净。
+  2. **合并版本号分支 `{x.y.z}` 到本地开发基准分支 `<devBranch>`**：
+     ```bash
+     git checkout <devBranch>
+     # 若已配置远端（如 origin），先 git pull <remote> <devBranch> 同步远端开发分支
+     git merge --no-ff {x.y.z} -m "chore(release): merge sprint {x.y.z} into <devBranch>"
+     ```
+  3. **在 `<devBranch>` 打上纯数字版本号 Tag `{x.y.z}`**：
+     ```bash
+     git tag -a {x.y.z} -m "Release {x.y.z}"
+     ```
+  4. **推送本地开发分支（及 Tag）到远端对应开发分支**：
+     - 检查 `git remote`（默认 `origin`）：
+       ```bash
+       git push origin <devBranch>:<devBranch>
+       git push origin {x.y.z}
+       ```
+     - **远端异常处理红线**：若推送失败（网络/权限/冲突），**严禁删除本地 `{x.y.z}` 分支**，必须先报告错误并待推送成功后才可进入下一步；若当前仓库尚未配置任何 `remote`，向用户询问是立即配置 remote 并推送，还是确认仅做本地 Git 归档后再清理本地 `{x.y.z}` 分支。
+  5. **上述合并、打 Tag 与推送全部成功后，删除本地版本号分支 `{x.y.z}`**：
+     ```bash
+     git branch -d {x.y.z}
+     ```
+     *(严格使用安全删除 `-d`，严禁在未合流或推送失败时使用 `-D` 强删。)*
+
 ---
 
 ## 阶段 C：归档后守门终审
 
-调用 **`gzdc-release-gatekeeper`**（模式：`post-release`）复核全部 3 步无遗漏，拿到 `ARCHIVE PASS` 方可结束。
+调用 **`gzdc-release-gatekeeper`**（模式：`post-release`）复核全部步骤无遗漏，拿到 `ARCHIVE PASS` 方可结束。

@@ -1,17 +1,20 @@
-# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.2.1)
+# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.2.2)
 
-面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **Qwen Code** 专用插件：严格按已锁定契约编码与本地自测，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
+面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下使用项目同级 `../.WorkTree` 隔离开发各 Task 并合并清理，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
 ---
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者）
+## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者 · 独立电脑/服务器运行）
 
-1. **串行 Git 接力铁律（防覆盖）**：每次领单编码或修复打回缺陷前，**必须先执行 `git pull`** 拉取 `@Tech-Lead` 最新契约或 `@QA-Ops` 验收状态；本地编译/Lint/单测全绿并更新状态后，**必须执行 `git add` + `git commit` + `git push`**，再通知 `@QA-Ops` 验收。
+1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
+   - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
+   - **开工防卡旧版三步同步**：每次领单或修复打回缺陷前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约。
+   - **本机 `.WorkTree` 隔离开发与合并推送**：`.WorkTree` 仅在你本机可见（其他角色的服务器看不到），每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 开发自测；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，再通知 `@QA-Ops`。
 2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 7 列「实施详情」与 `_sdlc/design/` HTML 原型，在工作分支编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
-   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并在群内反馈 `@Tech-Lead`；**Hook 全局禁止你篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务直接标为 `✅ 已完成` 或 `🟢 已上线`**。
+   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型，编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
+   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并反馈 `@Tech-Lead`；**Hook 全局禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。
 
 ---
 
@@ -20,14 +23,15 @@
 启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
 
 ```text
+../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、子项目矩阵(active/inactive)、环境表、托管模式
-    ├── manifest.json                        # 4 字段极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths）
+    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境表、托管模式
+    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
@@ -50,9 +54,9 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **领单编码自测与提测** | `/gzdc-sdlc-scrum` | `先 git pull，按当前 sprint 已锁定的实施详情完成开发自测并置为 🔵 待验收后 git push` | 读取锁定契约编写业务代码与单测，自测全绿后将任务状态更新为 `🔵 待验收` 并推送提测。 |
+| **`.WorkTree` 领单编码与提测** | `/gzdc-sdlc-scrum` | `切到当前版本分支 git pull，在 ../.WorkTree 按 Task 完成开发自测合并后置为 🔵 待验收并 git push` | 同步 `{x.y.z}` 锁定契约，各 Task 在项目同级 `../.WorkTree` 独立开发并合并回 `{x.y.z}`、删除 worktree，自测全绿后更新为 `🔵 待验收` 并推送提测。 |
 | **数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
-| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |
 
 ---
 

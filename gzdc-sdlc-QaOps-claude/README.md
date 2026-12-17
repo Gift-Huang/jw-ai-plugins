@@ -1,17 +1,19 @@
-# GZDC SDLC (QaOps) — Claude Code 版 (`gzdc-sdlc-QaOps-claude` · `gzdc-sdlc-qaops-claude` v2.2.1)
+# GZDC SDLC (QaOps) — Claude Code 版 (`gzdc-sdlc-QaOps-claude` · `gzdc-sdlc-qaops-claude` v2.2.2)
 
-面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **Claude Code** 专用插件：专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。
+面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **Claude Code** 专用插件：在 `{x.y.z}` 待测版本分支专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。
 
 ---
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@QA-Ops`（Agent 3 · 守门与验证：Code Reviewer + 测试工程师 + 测试环境部署员）
+## 当前专属角色章程：`@QA-Ops`（Agent 3 · 守门与验证：Code Reviewer + 测试工程师 + 测试环境部署员 · 独立电脑/服务器运行）
 
-1. **串行 Git 接力铁律（防覆盖）**：每次开始审查与部署测试前，**必须先执行 `git pull`** 拉取 `@Developer` 最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），**必须执行 `git add` + `git commit` + `git push`**，再在群内输出二合一验收报告。
+1. **跨机器版本分支同步接力铁律（防卡旧分支与防覆盖）**：
+   - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化；多角色跨服务器协作通过远端 `origin` 接力。
+   - **验收前防卡旧版三步同步**：每次审查与部署测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取 `@Developer` 已合并推送的最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），在 `{x.y.z}` 执行 **`git add` + `git commit` + `git push origin {x.y.z}`**，再输出二合一验收报告。
 2. **运动员 / 裁判员绝对物理隔离**：
-   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查 `git diff`（配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
-   - **硬门禁禁止**：**Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。
+   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
+   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。
 
 ---
 
@@ -20,14 +22,15 @@
 启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
 
 ```text
+../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、子项目矩阵(active/inactive)、环境表、托管模式
-    ├── manifest.json                        # 4 字段极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths）
+    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境表、托管模式
+    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
-    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 7 列，含 🔵 待验收 6 态）
+    │   ├── sprint0.1.0.md                   # 当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型与 🔵 待验收 6 态）
     │   └── completed/                       # 已上线历史迭代归档
     ├── design/                              # 2. 原型与按需流程图（纯 HTML 兼容 file:// 双击直开）
     │   └── <subproject>/
@@ -50,8 +53,8 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **独立审查、测试服实测与二合一报告** | `/gzdc-sdlc-qaops-claude:gzdc-sdlc-qa` | `先 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 独立挑刺审查代码 + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |
-| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **独立审查、测试服实测与二合一报告** | `/gzdc-sdlc-qaops-claude:gzdc-sdlc-qa` | `切到当前版本分支 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服实测，更新状态 git push 并出二合一报告` | 在 `{x.y.z}` 分支独立挑刺审查 `git diff` + 部署 `dev`/`local` 实测，通过置为 `✅ 已完成`（否则退回 `🟡 进行中`），输出二合一验收报告。 |
+| **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 6 态同步、离线 HTML 原型与 `full/` 基线安全。 |
 
 ---
 

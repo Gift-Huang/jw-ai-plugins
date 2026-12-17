@@ -20,6 +20,7 @@ from _sdlc_utils import (
     resolve_host,
     resolve_role,
     strip_leading_dot_slash,
+    walk_up_for_sdlc,
 )
 
 DANGEROUS_PATTERNS = [
@@ -137,19 +138,39 @@ def extract_explicit_shell_write_targets(cmd: str) -> list[str]:
     return targets
 
 
-def resolve_rel_inside_root(root_norm: str, base_dir: str, raw_path: str) -> tuple[bool, str]:
-    """Return (is_inside_root, rel_posix). Handles both absolute paths and workspace-relative paths."""
+def resolve_sdlc_target(roots: list[str], base_dir: str, raw_path: str) -> tuple[str, bool, str]:
+    """Resolve raw_path to (matched_sdlc_root, is_inside_an_sdlc_root, rel_posix).
+
+    Also detects sibling worktrees (e.g. ../.WorkTree/<repo>/<TaskID>/...) via walk_up_for_sdlc
+    so shell commands launched from the main repo cannot bypass frozenPaths, full/, or role gates inside worktrees.
+    """
     if not raw_path or raw_path.startswith(("/dev/", "/tmp/", "/private/tmp/", "/var/folders/")):
-        return False, ""
+        return "", False, ""
+
     abs_tok = (
         os.path.abspath(raw_path)
         if os.path.isabs(raw_path)
         else (os.path.abspath(os.path.join(base_dir, raw_path)) if base_dir else "")
     )
     abs_posix = abs_tok.replace("\\", "/") if abs_tok else ""
-    if abs_posix and abs_posix.startswith(root_norm):
-        return True, abs_posix[len(root_norm) :]
-    return False, strip_leading_dot_slash(raw_path)
+
+    if abs_posix:
+        for r in roots:
+            r_norm = r.replace("\\", "/").rstrip("/") + "/"
+            if abs_posix.startswith(r_norm):
+                return r, True, abs_posix[len(r_norm) :]
+
+        wt_root = walk_up_for_sdlc(abs_tok)
+        if wt_root:
+            wt_norm = wt_root.replace("\\", "/").rstrip("/") + "/"
+            if abs_posix.startswith(wt_norm):
+                return wt_root, True, abs_posix[len(wt_norm) :]
+
+    fallback_root = roots[0] if roots else ""
+    clean_raw = strip_leading_dot_slash(raw_path)
+    if clean_raw.startswith("../"):
+        return "", False, ""
+    return fallback_root, False, clean_raw
 
 
 def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, role: str) -> list[str]:
@@ -158,41 +179,45 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, rol
     has_write_intent = bool(SHELL_WRITE_VERBS_RE.search(cmd))
     explicit_write_targets = extract_explicit_shell_write_targets(cmd) if role != "solo" else []
     reasons: list[str] = []
+    manifest_cache: dict[str, dict] = {}
+
+    def get_cached_manifest(r: str) -> dict:
+        if r not in manifest_cache:
+            manifest_cache[r] = load_manifest(r)
+        return manifest_cache[r]
 
     if role in ("developer", "qa-ops") and PRD_EXEC_RE.search(cmd):
         reasons.append(
             f"角色 `{role}` 尝试直接执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产发布须经人类 PO 批准）"
         )
 
-    for root in roots:
-        manifest = load_manifest(root)
+    for tok in tokens:
+        matched_root, _, rel = resolve_sdlc_target(roots, base_dir, tok)
+        if not matched_root or not rel:
+            continue
+
+        manifest = get_cached_manifest(matched_root)
         frozen_pats = get_frozen_patterns(manifest)
         full_pats = get_protected_full_patterns(manifest)
-        root_norm = root.replace("\\", "/").rstrip("/") + "/"
 
-        for tok in tokens:
-            _, rel = resolve_rel_inside_root(root_norm, base_dir, tok)
-            if not rel:
-                continue
+        for fp in frozen_pats:
+            if matches_sdlc_pattern(rel, fp):
+                reasons.append(f"Shell 命令触碰已冻结子项目 (`{fp}`)")
+                break
 
-            for fp in frozen_pats:
-                if matches_sdlc_pattern(rel, fp):
-                    reasons.append(f"Shell 命令触碰已冻结子项目 (`{fp}`)")
+        if has_write_intent:
+            for pat in full_pats:
+                if matches_sdlc_pattern(rel, pat):
+                    reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel}`)")
                     break
 
-            if has_write_intent:
-                for pat in full_pats:
-                    if matches_sdlc_pattern(rel, pat):
-                        reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel}`)")
-                        break
-
-        for wtarget in explicit_write_targets:
-            is_inside, rel_w = resolve_rel_inside_root(root_norm, base_dir, wtarget)
-            if not is_inside or not rel_w:
-                continue
-            role_err = check_role_write_restriction(role, rel_w)
-            if role_err:
-                reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
+    for wtarget in explicit_write_targets:
+        matched_root, is_inside, rel_w = resolve_sdlc_target(roots, base_dir, wtarget)
+        if not is_inside or not matched_root or not rel_w:
+            continue
+        role_err = check_role_write_restriction(role, rel_w)
+        if role_err:
+            reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
 
     return list(dict.fromkeys(reasons))
 

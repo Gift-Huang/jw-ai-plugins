@@ -31,47 +31,50 @@
 
 ---
 
-## 二、串行 Git 接力与六态流转工作流（零覆盖冲突）
+## 二、跨服务器（多机器）版本分支 `{x.y.z}`、本机 `.WorkTree` 隔离与串行 Git 接力工作流
 
-3 个角色共享同一个项目 `_sdlc/` 三域目录（详见[主页目录结构说明](./README.md#三具体会在项目中发生什么_sdlc-目录结构)），严格遵循 **`git pull` → 执行本角色职责 → `git commit & git push` → 通知下一角色** 的串行接力规范：
+3 个角色通常部署在**不同的电脑或独立服务器**上，仅通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录（详见[主页目录结构说明](./README.md#三具体会在项目中发生什么_sdlc-目录结构)）：
+- **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、立即删除本机 worktree，并通过 `git push origin {x.y.z}` 推送远端；`@Tech-Lead` 与 `@QA-Ops` 在各自服务器上无需看到 `@Developer` 的 worktree。
+- **防卡旧版本分支三步同步**：`@Developer` 与 `@QA-Ops` 每次开工前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`，避免跨迭代时停留在上一版旧分支。
+- **Outline 模式跨机凭证说明**：若 Scrum 采用 Outline 云端模式，因 MCP Token 文件被 `.gitignore` 保护不入 Git，3 台服务器各自首次接入时均须在本机配好 `outline` MCP。
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor PO as 人类 PO
-    participant TL as @Tech-Lead (总控与架构)
-    participant DEV as @Developer (实现与自测)
-    participant QA as @QA-Ops (独立审查与实测)
+    participant TL as @Tech-Lead (服务器 A · 总控与架构)
+    participant DEV as @Developer (服务器 B · 实现与自测)
+    participant QA as @QA-Ops (服务器 C · 独立审查与实测)
 
-    PO->>TL: 提出业务需求 / 迭代目标
-    TL->>TL: git pull -> 产出 _sdlc/design/ HTML 原型 + 在 sprint{x.y.z} 拆单并锁死「实施详情」(⚪ 待开始)
-    TL-->>PO: 请 PO 预览确认 HTML 原型与技术方案
-    PO-->>TL: 拍板确认
-    TL->>DEV: git commit & git push 契约 -> 群内派单 @Developer
+    PO->>TL: 初始化确认开发分支 devBranch 与远端 origin / 提出本 Sprint 目标
+    TL->>TL: git pull origin devBranch -> 切出/同步 {x.y.z} 分支 -> 同步 HTML 原型 + 在 sprint{x.y.z} 锁死第 8 列「实施详情」(⚪ 待开始)
+    TL-->>PO: 若属新功能/新页面/大幅改版/复杂流程图或方案留白，请 PO 预览拍板（既有页明确局部小改直接同步直通）
+    PO-->>TL: 拍板确认 (如命中前置确认门槛)
+    TL->>DEV: git commit & git push -u origin {x.y.z} -> 群内派单 @Developer
 
-    DEV->>DEV: git pull -> 置为 🟡 进行中 -> 编写业务代码 + 单测 + deploy/**/delta/ 脚本
-    DEV->>DEV: 本地编译/Lint/单测全绿 + @gzdc-deliverable-auditor 自检 PASS -> 置为 🔵 待验收
-    DEV->>QA: git commit & git push 提测 -> 群内通知 @QA-Ops
+    DEV->>DEV: git fetch -> 同步 devBranch 确认最新 {x.y.z} (清理本机已归档旧分支) -> 检出 origin/{x.y.z}
+    DEV->>DEV: 在服务器 B 本机 ../.WorkTree/<repo>/<TaskID> 建 worktree 开发代码+单测+delta/ -> pull 最新 {x.y.z} 后 merge 并删除本机 worktree
+    DEV->>QA: 自测全绿 + @gzdc-deliverable-auditor 确认本机无漏合 worktree -> 置为 🔵 待验收 -> git push origin {x.y.z} 通知 @QA-Ops
 
-    QA->>QA: git pull -> 独立挑刺审查 git diff + 部署 dev/local 测试服真实接口/功能/回归验证
+    QA->>QA: git fetch -> 同步 devBranch 确认最新 {x.y.z} -> 检出 origin/{x.y.z} 审查 git diff (devBranch...{x.y.z}) + 部署 dev/local 实测
     alt 发现缺陷或合规阻断 (REJECTED)
-        QA->>DEV: 状态退回 🟡 进行中 -> git push -> 输出二合一验收报告打回 @Developer 修复
+        QA->>DEV: 状态退回 🟡 进行中 -> git push origin {x.y.z} -> 输出二合一验收报告打回 @Developer 在服务器 B .WorkTree 修复
     else 审查与实测全部通过 (PASS)
-        QA->>PO: 状态改为 ✅ 已完成 -> git push -> 输出二合一验收报告提请 PO 终验上线
+        QA->>PO: 状态改为 ✅ 已完成 -> git push origin {x.y.z} -> 输出二合一验收报告提请 PO 终验上线
     end
 
-    PO->>TL: 确认已合并主干并正式上线，批准收口
-    TL->>TL: git pull -> 执行 /gzdc-sdlc-archive (delta 合流 full + 归档 sprint + 建下个迭代) -> git push
+    PO->>TL: 确认已正式上线，批准归档收口
+    TL->>TL: git fetch & pull origin/{x.y.z} -> /gzdc-sdlc-archive (delta 合流 full + 归档 sprint + 建下个迭代) -> merge 回 devBranch + 打 {x.y.z} Tag + push 远端 devBranch + 删服务器 A 本地 {x.y.z} 分支
 ```
 
 ### 各角色日常调用速查
 
 | 当前角色 | 核心阶段 | 显式命令示例 | 自然语言派单 Prompt 示例 |
 | :--- | :--- | :--- | :--- |
-| **`@Tech-Lead`** | 初始化 / 原型设计 / 拆单锁契约 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `先 git pull，为退款需求生成离线 HTML 原型，确认后在当前 sprint 拆单锁死实施详情并 git push 派单` |
-| **`@Developer`** | 按锁定契约编码、自测与提测 | `/gzdc-sdlc-scrum`<br/>`/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `先 git pull，按当前 sprint 已锁定的实施详情完成业务代码、增量 SQL 与单测，自测全绿后置为 🔵 待验收并 git push` |
-| **`@QA-Ops`** | 独立审查、测试服实测与二合一报告 | `/gzdc-sdlc-qa` | `先 git pull，对当前 sprint 中 🔵 待验收 的任务执行独立 git diff 审查与测试服部署实测，更新状态 git push 后出具二合一验收报告` |
-| **`@Tech-Lead`** | 正式上线后三步收口归档 | `/gzdc-sdlc-archive` | `人类 PO 已确认当前版本正式上线，请先 git pull，执行发版收口归档并 git push` |
+| **`@Tech-Lead`** | 初始化定 `devBranch` / 切 `{x.y.z}` 分支锁契约 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `从开发分支切出当前版本分支，为退款需求生成离线 HTML 原型，确认后在当前 sprint 锁死实施详情并推送版本分支派单` |
+| **`@Developer`** | `../.WorkTree` 按 Task 隔离编码、合并清理与提测 | `/gzdc-sdlc-scrum`<br/>`/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `切到当前版本分支 git pull，在项目同级 ../.WorkTree 按 Task 完成代码、增量 SQL 与单测，合并回版本分支并删除 worktree，置为 🔵 待验收后 git push` |
+| **`@QA-Ops`** | `{x.y.z}` 分支独立审查、测试服实测与二合一报告 | `/gzdc-sdlc-qa` | `切到当前版本分支 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服部署实测，更新状态推送版本分支后出具二合一验收报告` |
+| **`@Tech-Lead`** | 正式上线后归档、合入 `devBranch`、打 Tag 与删版本分支 | `/gzdc-sdlc-archive` | `人类 PO 已确认当前版本正式上线，请拉取最新版本分支，执行发版收口归档（合并回 devBranch、打 Tag、推送远端并删除本地版本分支）` |
 
 *(注：命令前缀在 Antigravity 与 Qwen Code 中为 `/`，在 Codex 中为 `$`，在 Claude Code 中为 `/<插件清单名>:`。)*
 

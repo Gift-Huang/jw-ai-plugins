@@ -10,6 +10,7 @@ from _sdlc_utils import (
     emit_session_context,
     find_all_sdlc_roots,
     get_frozen_patterns,
+    inspect_git_repo,
     load_manifest,
     resolve_host,
     resolve_role,
@@ -20,20 +21,23 @@ VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
 ROLE_BANNERS = {
     "solo": "当前角色模式：单兵全栈（`solo`）。",
     "tech-lead": (
-        "当前角色模式：`@Tech-Lead`（总控与架构）—— 动作前必先 `git pull`；负责对接人类 PO 澄清需求、"
-        "产出 `_sdlc/design/` 离线 HTML 原型、在 `sprint{x.y.z}` 锁死第 7 列「实施详情」（置为 `⚪ 待开始`）并 `git push` 派单给 `@Developer`，"
-        "以及经 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口并 `git push`；严禁直接编写业务源码或单元测试。"
+        "当前角色模式：`@Tech-Lead`（总控与架构）—— 负责确认 Git 开发基准分支 `devBranch`；"
+        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型、"
+        "在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）后 `git push` `{x.y.z}` 派单给 `@Developer`；"
+        "经 PO 批准正式上线后先切至 `{x.y.z}` 执行 `git pull`，调用 `gzdc-sdlc-archive` 收口并合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删本地 `{x.y.z}` 分支；"
+        "严禁建 `.WorkTree` 或直接编写业务源码与单元测试（`git.enabled: false` 时仅在本地文件执行规划与收口）。"
     ),
     "developer": (
-        "当前角色模式：`@Developer`（实现与自测）—— 开工前必先 `git pull`；严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型"
-        "编写业务源码、单元测试及 `deploy/**/delta/` 增量脚本（需求契约有疑问须反馈 `@Tech-Lead`，严禁擅改原型或基线）；"
-        "确保本地编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检后，将任务状态置为 `🔵 待验收`（严禁越权标为 `✅ 已完成`），"
-        "`git commit & git push` 后通知 `@QA-Ops`。"
+        "当前角色模式：`@Developer`（实现与自测 · 独立机器/服务器）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
+        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型，在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 独立编写业务源码、单元测试及 `deploy/**/delta/` 增量脚本，"
+        "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
+        "将任务置为 `🔵 待验收`（严禁自评 `✅ 已完成`）并 `git push origin {x.y.z}` 通知 `@QA-Ops`。"
     ),
     "qa-ops": (
-        "当前角色模式：`@QA-Ops`（守门与验证裁判）—— 验收前必先 `git pull`；以独立视角审查 `git diff` 并按 `deploy/infra/dev/`（或 `local/`）"
-        "部署测试环境执行真实功能/接口/回归实测（严禁直接修改任何业务代码、单测、原型或部署脚本，严禁触碰 `prd` 生产环境）；"
-        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），同步 `git push`（或更新 Outline）并输出二合一验收报告。"
+        "当前角色模式：`@QA-Ops`（守门与验证裁判 · 独立机器/服务器）—— 验收前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取最新 `origin/{x.y.z}`；"
+        "以独立视角审查 `git diff`（对比 `devBranch...{x.y.z}`）并按 `deploy/infra/dev/`（或 `local/`）部署测试环境实测"
+        "（严禁建 `.WorkTree`、严禁修改任何业务代码/单测/原型/部署脚本、严禁触碰 `prd` 生产环境）；"
+        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告。"
     ),
 }
 
@@ -50,6 +54,80 @@ def load_bundled_rules() -> str:
             return rf.read().strip()
     except Exception:
         return ""
+
+
+def summarize_git_state(root: str, manifest: dict, role: str) -> str:
+    git_cfg = manifest.get("git")
+    cur_ver = manifest.get("currentVersion")
+    ver_hint = cur_ver.strip() if isinstance(cur_ver, str) and cur_ver.strip() else "{x.y.z}"
+
+    if isinstance(git_cfg, dict) and isinstance(git_cfg.get("enabled"), bool):
+        if not git_cfg["enabled"]:
+            return "Git 工作流：已禁用（纯本地文件修改模式，跳过分支/worktree/tag/push 操作）。"
+        dev_branch = str(git_cfg.get("devBranch") or "").strip()
+        wt_root = str(git_cfg.get("worktreeRoot") or "../.WorkTree").strip() or "../.WorkTree"
+        if dev_branch:
+            info = inspect_git_repo(root)
+            cur_br_note = f"，当前分支：`{info['current_branch']}`" if info.get("current_branch") else ""
+            header = f"Git 工作流：已启用（开发基准分支：`{dev_branch}`，Worktree 根目录：`{wt_root}`{cur_br_note}）。"
+            if role == "tech-lead":
+                return (
+                    f"{header}"
+                    f"`@Tech-Lead` 职责：新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支锁死契约与原型后推送派单（不建 worktree 改源码）；"
+                    f"上线归档时拉取最新 `{ver_hint}`，收口后合并回 `{dev_branch}`、打 `{ver_hint}` tag、推送远端 `{dev_branch}` 并删本地 `{ver_hint}` 分支。"
+                )
+            if role == "developer":
+                return (
+                    f"{header}"
+                    f"`@Developer` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止本机停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
+                    f"再检出 `{ver_hint}`，各 Task 在本机 `{wt_root}` 建 worktree 独立开发并合并回本机 `{ver_hint}` 后删 worktree，"
+                    f"确认本机无残留未合并 worktree、置为 `🔵 待验收` 后推送 `origin/{ver_hint}`（不执行归档合入 `{dev_branch}` 或打 tag）。"
+                )
+            if role == "qa-ops":
+                return (
+                    f"{header}"
+                    f"`@QA-Ops` 跨机职责：先 `git fetch origin --prune` 并同步 `{dev_branch}` 获取最新版本号（防止停留在旧版本分支，并 `git branch -d` 清理已归档旧分支），"
+                    f"再检出 `{ver_hint}` 拉取最新提测提交，对比 `{dev_branch}...{ver_hint}` 独立审查并部署测试服实测，"
+                    f"仅更新验收状态后推送 `origin/{ver_hint}`（不建 worktree、不改业务源码、不执行归档合并）。"
+                )
+            return (
+                f"{header}"
+                f"新 Sprint 从 `{dev_branch}` 切出 `{ver_hint}` 分支，各 Task 在 `{wt_root}` 建 worktree 开发并合并回本地 `{ver_hint}` 后删 worktree；"
+                f"归档时合并回 `{dev_branch}`、打 `{ver_hint}` tag、推送远端 `{dev_branch}` 后删本地 `{ver_hint}` 分支。"
+            )
+
+    if role in ("developer", "qa-ops"):
+        return (
+            f"Git 状态（待 `@Tech-Lead` 初始化）：`_sdlc/manifest.json` 尚未配置 `git` 字段。"
+            f"当前角色 `{role}` 受门禁保护无权修改 `manifest.json` / `_sdlc/README.md`，"
+            "开工前请先暂停并通知 `@Tech-Lead` 与人类 PO 确认是否启用 Git 及选定开发基准分支 `devBranch`。"
+        )
+
+    info = inspect_git_repo(root)
+    if not info["is_repo"]:
+        return (
+            "Git 状态（待确认）：当前工作区未初始化 Git。"
+            "开工前请先询问用户是否需要 `git init` 以及是否切出分支作为开发基准分支；"
+            "若用户不需要启用 Git，请将 `_sdlc/manifest.json` 记为 `git.enabled: false`（仅本地文件修改）。"
+        )
+
+    branches = info["branches"]
+    cur_br = info["current_branch"]
+    if len(branches) <= 1:
+        only_br = branches[0] if branches else (cur_br or "main")
+        return (
+            f"Git 状态（待确认）：当前仅有 1 个本地分支 `{only_br}`。"
+            f"开工前请先询问用户是直接用 `{only_br}` 还是切出新分支作为开发基准分支，"
+            "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
+        )
+
+    br_list = ", ".join(f"`{b}`" for b in branches)
+    cur_note = f"（当前位于 `{cur_br}`）" if cur_br else ""
+    return (
+        f"Git 状态（待确认）：检测到多个本地分支 {br_list}{cur_note}。"
+        "开工前请先询问用户指定哪个分支作为开发基准分支，"
+        "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
+    )
 
 
 def summarize_root(root: str, multi: bool, role: str) -> str:
@@ -119,6 +197,8 @@ def summarize_root(root: str, multi: bool, role: str) -> str:
             parts.append(
                 f"命名告警：检测到不符合纯数字 `{{x.y.z}}` 规范的迭代文件 `{', '.join(invalid_sprints)}`，请重命名为 `sprint{{x.y.z}}.md`。"
             )
+
+    parts.append(summarize_git_state(root, manifest, role))
 
     return " ".join(parts)
 

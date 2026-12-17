@@ -5,6 +5,23 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2] - 2026-12-17
+
+### Added
+- **Git 开发基准分支、`{x.y.z}` 版本分支与项目同级 `../.WorkTree` 任务隔离工作流（按角色与跨服务器分权）**：
+  - **启动/初始化自动检测与确认**：`session-context.py` 与 `gzdc-sdlc-init` 自动只读检测本地 Git 仓库状态（无 Git → 询问是否 `git init` 及切开发分支，或选不启用 Git 记 `git.enabled: false` 仅本地修改；单分支 → 询问是否切新开发分支；多分支 → 询问选定 `devBranch`），由 `solo` 或 `@Tech-Lead` 持久化至 `_sdlc/manifest.json` 与 `_sdlc/README.md`（`@Developer` / `@QA-Ops` 未配置时自动暂停等待 `@Tech-Lead` 初始化，不触犯写门禁）。
+  - **Sprint 版本分支与 `.WorkTree` 任务隔离**：启用 Git 时，新 Sprint 从 `devBranch` 切出纯数字 `{x.y.z}` 版本分支；`solo` 与 `@Developer` 统一在本机项目根目录同级创建 `../.WorkTree/<repo>/<TaskID>` 独立开发各 Task，完成后合并回本机 `{x.y.z}` 并立即删除对应 worktree 与临时分支。
+  - **Sprint 归档 Git 合流闭环（`gzdc-sdlc-archive` + `gzdc-release-gatekeeper`）**：确认上线收口后，自动将 `{x.y.z}` 版本分支 `merge` 回 `devBranch`、打上纯数字 `{x.y.z}` Tag、推送本地 `devBranch`（及 Tag）至远端对应开发分支，全部成功后安全删除本地 `{x.y.z}` 分支。
+  - **跨服务器多角色防卡旧分支与同级 `.WorkTree` 安全门禁加固**：`@Developer` 与 `@QA-Ops` 开工前先 `git fetch` 并同步 `devBranch` 获取最新 `currentVersion`（顺手清理本机已归档旧分支）再检出 `origin/{x.y.z}`；`guard-dangerous-cmd.py` 新增跨目录回溯识别同级 `../.WorkTree`，杜绝从主工作区通过 Shell 绕过冻结目录、`full/` 基线或角色写隔离。
+
+### Changed
+- **Scrum 升级为固定 8 列表格与 4 态条目分类（`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`）**：
+  - 本地 `_sdlc/scrum/{backlog.md, sprint{x.y.z}.md}` 与远端 Outline 页面统一新增第 2 列**「类型」**（`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`），支持精准区分新功能需求（`✨ 需求`）、功能/回归故障（`🐛 缺陷`）、重构/工程技术债（`🔧 优化`）及网络安全/业务安全加固（`🛡️ 安全`）。
+  - 第 8 列**「实施详情」**引入按类型差异化的 4 段式模板：`✨ 需求`/`🔧 优化` 保持原型-契约-落点-验证结构；`🐛 缺陷` 采用复现-根因-修复影响面-回归验证结构（默认免出原型）；`🛡️ 安全` 采用风险威胁面-脱敏触发路径-加固与权限边界-正负向安全验证结构。
+  - `gzdc-sdlc-qa` 与 `gzdc-deliverable-auditor` 同步升级：明确当前迭代提测未过直接原单退回 `🟡 进行中`（不重复建 Bug），存量故障/安全隐患新建独立 `🐛 缺陷` / `🛡️ 安全` 条目，且对 `🛡️ 安全` 条目强制执行正向业务可用性与负向越权/攻击拦截双重实测。
+- **前端 HTML 原型「按改动幅度与明确度分级确认」机制（`gzdc-sdlc-design` + `gzdc-sdlc-scrum`）**：
+  - 坚持「原型必先行同步更新防腐化，确认按轻重分两级」：对于**既有页面内的局部小改**（布局/间距/文案调整、UI 缺陷修复、增删改含义明确的常规字段/按钮）且用户需求明确无歧义时，同步更新 `index.html` 后直接进入编码/派单，不再暂停打断用户等待二次确认；仅在**全新功能或新增页面、既有页面大幅改版/主交互重构、需新增/变更 `flow-<topic>.html` 高复杂流程图、或交互需求存在留白**时，才暂停请用户预览确认后再写业务代码。
+
 ## [2.2.1] - 2026-12-17
 
 ### Changed

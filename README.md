@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.2.1](https://img.shields.io/badge/Version-2.2.1-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.2.2](https://img.shields.io/badge/Version-2.2.2-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。
@@ -14,10 +14,10 @@
 
 **`GZDC SDLC` 为你的 AI 编程工具统一了「产品原型、迭代管理、部署管理」三大核心交付标准**，同时砍掉一切冗余的形式主义文档（不在 `_sdlc/` 建立多余的架构图、部署说明或报告目录）：
 
-1. **统一迭代管理标准（Task-First 敏捷闭环）**：
-   - 规定改代码前必须先在当前迭代（`sprint{x.y.z}`）落盘任务并锁死无歧义的第 7 列「实施详情」（支持本地 Markdown 或团队 [Outline](https://github.com/outline/outline) 云端知识库双后端）；方案一旦确认，AI 可按依赖顺序一气呵成完成整 Sprint 连续开发，写码途中零打断。
-2. **统一产品原型标准（完整基线纯 HTML 离线直开先行 + 流程图默认免出）**：
-   - 涉及界面变更时，AI 先在完整存量功能基线上叠加产出 100% 兼容浏览器 `file://` 本地双击直开的单文件交互原型（`index.html`，杜绝局部碎片原型）；独立流程图（`flow-*.html`）按通用拓扑复杂度实行**默认免出**，仅高复杂度非线性/异步拓扑按需产出并在对应功能局部容器内就近挂载与原位回跳，经你预览拍板后再动业务代码。
+1. **统一迭代管理标准（Task-First 敏捷闭环 + 4 态精准分类）**：
+   - 规定改代码前必须先在当前迭代（`sprint{x.y.z}`，固定 8 列）按 **`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`**（网络安全/业务安全）落盘条目，并按对应类型模板锁死无歧义的第 8 列「实施详情」（支持本地 Markdown 或团队 [Outline](https://github.com/outline/outline) 云端知识库双后端）；方案一旦确认，AI 可按依赖顺序一气呵成完成整 Sprint 连续开发，写码途中零打断。
+2. **统一产品原型标准（完整基线纯 HTML 离线直开 + 分级确认 + 流程图默认免出）**：
+   - 涉及界面变更时，AI 先在完整存量功能基线上叠加更新 100% 兼容浏览器 `file://` 本地双击直开的单文件交互原型（`index.html`，杜绝局部碎片原型）；**既有页面上的明确局部小改更新原型后直接进入开发免打断，仅新功能/新页面/大幅改版/复杂流程图或交互留白时请用户预览拍板**；独立流程图（`flow-*.html`）按通用拓扑复杂度实行**默认免出**，仅高复杂度非线性/异步拓扑按需产出并在对应功能局部容器内就近挂载与原位回跳。
 3. **统一部署管理标准（DB 与分环境 Infra 双轨基线）**：
    - 将数据库脚本（`01_DDL` / `02_Seed` / `03_Data`）与容器/K8s 基础设施按环境规范归口为 `full/`（已上线生产基线）与 `delta/{x.y.z}/`（当前迭代增量）双轨演进，上线后一键合流归档。
 4. **内置硬门禁与非启用项目零打扰**：
@@ -40,15 +40,16 @@
 当你对某个新项目或存量老项目启用本插件后，AI 会在先向你询问确认基础信息的前提下，在项目根目录建立并持续维护如下极简 **`_sdlc/`** 目录（老项目也支持不搬动原文件、仅通过 `_ref.md` 原位引用接入）：
 
 ```text
+../.WorkTree/<你的项目目录名>/<TaskID>/      # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
 <你的项目根目录>/
 └── _sdlc/
-    ├── README.md                            # 【唯一事实源】项目画像、子项目矩阵(active/inactive)、环境清单、托管模式
-    ├── manifest.json                        # 【机器门禁配置】仅 4 个字段（基准版本 / 活跃端 / full 保护路径 / 冻结路径）
+    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境清单、托管模式
+    ├── manifest.json                        # 【机器门禁配置】极简配置（基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git 配置）
     │
     ├── scrum/                               # 1. 迭代管理（本地模式结构如下；若选 Outline 云端模式则仅放一个 _ref.md）
     │   ├── README.md                        #    迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       #    未排期需求池 ({短码}-BL-0001)
-    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，固定 7 列，任务 ID 终身锁定）
+    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型，任务 ID 终身锁定）
     │   └── completed/                       #    已上线历史迭代归档
     │
     ├── design/                              # 2. 产品原型与流程图（100% 兼容 file:// 本地双击直开，零后端依赖）
@@ -81,16 +82,16 @@
 
 | 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 先只读盘点代码库（老项目自动唤起 `gzdc-project-onboarder`），向你集中确认项目短码、子项目、环境、Scrum 选本地还是 Outline、老资产选物理迁移还是 `_ref.md` 原位引用，确认后落盘 `_sdlc/`。 |
-| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐所属功能的完整存量基线再叠加增量 `index.html`（`file://` 直开）；高复杂拓扑按需生成在功能局部容器内就近挂载且原位回跳的 `flow-*.html`，确认后回填至 Sprint 任务。 |
-| **3. 录入需求与单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 自动在活跃 `sprint{x.y.z}` 登记任务，向你问清模糊细节以锁死第 7 列「实施详情」，确认方案后一次写完代码与测试。 |
-| **4. 整 Sprint 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 先全量预检本迭代所有待办任务的「实施详情」与 UI 原型，一次性向你补齐未决项；全部敲定后按依赖顺序连续写完整个 Sprint 并实时推进状态，途中零追问。 |
+| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点代码库与本地 Git 分支（老项目自动唤起 `gzdc-project-onboarder`），向你确认是否启用 Git 及选定开发分支 `devBranch`（不启用 Git 则仅改本地文件）、项目短码、子项目、环境、Scrum 选本地或 Outline、老资产接入模式，确认后落盘 `_sdlc/`。 |
+| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开；既有页明确小改同步直通，新功能/新页/大幅改版请用户确认）；高复杂拓扑按需生成在功能局部容器内就近挂载且原位回跳的 `flow-*.html` 并回填至 Sprint 条目。 |
+| **3. 录入条目与 `.WorkTree` 单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 从开发分支切出 `{x.y.z}` 版本分支，按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 在 `sprint{x.y.z}` 锁死第 8 列「实施详情」，在项目同级 `../.WorkTree` 建该 Task 的 worktree 完成开发自测，合并回本地 `{x.y.z}` 分支后自动删除 worktree。 |
+| **4. 整 Sprint `.WorkTree` 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐未决「实施详情」与 UI 原型；敲定后从开发分支切出 `{x.y.z}`，按依赖顺序为各 Task 在 `../.WorkTree` 隔离开发、逐个合并回本地 `{x.y.z}` 并清理 worktree，途中零追问。 |
 | **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |
 | **6. 本地 Scrum 迁移至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 `scrum/` 全部页面与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md` 云端模式。 |
-| **7. 提交前合规自检与实测验收** | `@gzdc-deliverable-auditor`<br/>`/gzdc-sdlc-qa` | `提交代码前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本一致性、冻结端零触碰、Sprint 任务状态同步、HTML 原型离线可用性、`full/` 基线完整性与密钥脱敏；按需执行测试服部署实测。 |
-| **8. 发版把关与上线三步收口** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` 并做终审校验。 |
+| **7. 提交前合规自检与实测验收** | `@gzdc-deliverable-auditor`<br/>`/gzdc-sdlc-qa` | `提交代码前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置一致性、冻结端零触碰、Sprint 任务状态同步、HTML 原型离线可用性、`full/` 基线完整性与密钥脱敏；按需执行测试服部署实测。 |
+| **8. 发版把关与上线归档合流** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` → ④（启用 Git 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支。 |
 
-> 想深入了解内部 7 条核心铁律、8 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
+> 想深入了解内部 8 条核心铁律、8 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
 > [Antigravity 全景文档](./gzdc-sdlc-antigravity/_doc/README.md) · [Claude Code 全景文档](./gzdc-sdlc-claude/_doc/README.md) · [OpenAI Codex 全景文档](./gzdc-sdlc-codex/_doc/README.md) · [Qwen Code 全景文档](./gzdc-sdlc-qwen/_doc/README.md)
 
 ---
