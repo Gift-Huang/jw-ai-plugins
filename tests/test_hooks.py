@@ -165,6 +165,8 @@ class TestBuildAndManifests(unittest.TestCase):
                     self.assertIn("状态保持的原位双向回跳", design_md)
                     self.assertIn("免打断直通", design_md)
                     self.assertIn("必须前置确认", design_md)
+                    self.assertIn("原型预览 Web Server", design_md)
+                    self.assertIn("designPreview", design_md)
 
                 # Init templates (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -206,6 +208,9 @@ class TestBuildAndManifests(unittest.TestCase):
             self.assertIn("guard-sdlc-paths", hjson)
             self.assertIn("guard-dangerous-cmd", hjson)
             self.assertIn(f"--role {role}", json.dumps(hjson))
+            for agent_md in (tdir / "agents").glob("*.md"):
+                atext = agent_md.read_text(encoding="utf-8")
+                self.assertNotIn("call_mcp_tool", atext)
 
     def test_claude_manifests_and_marketplace_all_roles(self) -> None:
         mjson = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
@@ -613,7 +618,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             )
             self.assertEqual(res["decision"], "allow", f"TechLead should allow {allowed_rel}")
 
-        # Blocked: business source code & unit tests
+        # Blocked: business source code & unit tests (hard deny across Antigravity even under headless flags)
         for blocked_rel in ("server/order_service.py", "web/src/App.tsx", "tests/test_order.py"):
             res = run_hook(
                 tl_dir,
@@ -623,8 +628,9 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                     "toolCall": {"name": "edit_file", "args": {"Path": str(self.root / blocked_rel)}},
                 },
                 ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+                env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
             )
-            self.assertEqual(res["decision"], "force_ask", f"TechLead must block {blocked_rel}")
+            self.assertEqual(res["decision"], "deny", f"TechLead must hard-deny {blocked_rel}")
             self.assertIn("TechLead 角色门禁", res["reason"])
 
     def test_developer_role_write_boundaries(self) -> None:
@@ -712,7 +718,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             self.assertIn("QaOps 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_env_var_role_override_works_on_solo_package(self) -> None:
-        # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa-ops blocks business code edits
+        # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa-ops hard-denies business code edits
         res = run_hook(
             AGY_DIR,
             "guard-sdlc-paths.py",
@@ -723,8 +729,97 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             ["--host", "antigravity", "--role", "solo", "--mode", "write"],
             env_overrides={"GZDC_SDLC_ROLE": "qa-ops"},
         )
-        self.assertEqual(res["decision"], "force_ask")
+        self.assertEqual(res["decision"], "deny")
         self.assertIn("QaOps 角色门禁", res["reason"])
+
+    def test_headless_archive_lock_and_four_host_allow_protected(self) -> None:
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        tl_qwen = REPO_ROOT / "gzdc-sdlc-TechLead-qwen"
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        full_sql = str(self.root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql")
+        os.makedirs(os.path.dirname(full_sql), exist_ok=True)
+        with open(full_sql, "w", encoding="utf-8") as f:
+            f.write("CREATE TABLE t(id int);\n")
+
+        # 1. Without lock or env var, TechLead writing existing full/ prompts (force_ask on agy, ask on qwen)
+        res_no_lock = run_hook(
+            tl_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "edit_file", "args": {"Path": full_sql}}},
+            ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+        )
+        self.assertEqual(res_no_lock["decision"], "force_ask")
+
+        # 2. GZDC_SDLC_ALLOW_PROTECTED=1 works across Antigravity & Qwen for TechLead full/ merge,
+        #    but CANNOT bypass Developer hard-deny on full/ or .archive-lock!
+        res_env_tl = run_hook(
+            tl_qwen,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "edit", "tool_input": {"file_path": full_sql}},
+            ["--host", "qwen", "--role", "tech-lead", "--mode", "write"],
+            env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+        )
+        self.assertEqual(res_env_tl["hookSpecificOutput"]["permissionDecision"], "allow")
+
+        res_dev_full = run_hook(
+            dev_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "edit_file", "args": {"Path": full_sql}}},
+            ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+        )
+        self.assertEqual(res_dev_full["decision"], "deny")
+
+        lock_file = self.root / "_sdlc" / ".archive-lock"
+        res_dev_lock = run_hook(
+            dev_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "write_file", "args": {"Path": str(lock_file)}}},
+            ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+        )
+        self.assertEqual(res_dev_lock["decision"], "deny")
+
+        # 3. Stale archive lock (version mismatch) does NOT unlock full/
+        lock_file.write_text("0.9.9\n", encoding="utf-8")
+        res_stale = run_hook(
+            tl_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "edit_file", "args": {"Path": full_sql}}},
+            ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+        )
+        self.assertEqual(res_stale["decision"], "force_ask")
+
+        # 4. Matching archive lock ("1.0.0") unlocks full/ headless for TechLead (file & shell), but still blocks Developer!
+        lock_file.write_text("1.0.0\n", encoding="utf-8")
+        res_locked_ok = run_hook(
+            tl_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "edit_file", "args": {"Path": full_sql}}},
+            ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+        )
+        self.assertEqual(res_locked_ok["decision"], "allow")
+
+        res_shell_ok = run_hook(
+            tl_agy,
+            "guard-dangerous-cmd.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {
+                    "name": "run_command",
+                    "args": {"CommandLine": "cat delta.sql >> _sdlc/deploy/db/main/full/full_01_DDL.sql"},
+                },
+            },
+            ["--host", "antigravity", "--role", "tech-lead"],
+        )
+        self.assertEqual(res_shell_ok["decision"], "allow")
+
+        res_dev_still_denied = run_hook(
+            dev_agy,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "toolCall": {"name": "edit_file", "args": {"Path": full_sql}}},
+            ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+        )
+        self.assertEqual(res_dev_still_denied["decision"], "deny")
 
 
 class TestGuardDangerousCmdHook(unittest.TestCase):

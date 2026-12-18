@@ -30,9 +30,9 @@
 
 | 子智能体名称 | 角色定位 | 工具权限 | 核心职责 |
 | :--- | :--- | :--- | :--- |
-| **`gzdc-project-onboarder`** | 已有项目两阶段接入管家 | `read_file`, `write_file`, `edit_file`, `run_command`, `call_mcp_tool` | `discover` 只读盘点子项目/存量资产与引用链路；获用户确认后 `apply` 执行标准物理迁移（含全仓路径同步）或 `_ref.md` 原位引用，并支持本地/Outline Scrum 落地 |
-| **`gzdc-deliverable-auditor`** | 交付物只读审计员 | `read_file`, `run_command`, `call_mcp_tool` | 只读核验 `README.md` ↔ `manifest.json` 一致性、冻结端隔离、Task-First Scrum（本地或 Outline MCP 只读 `fetch`）、`file://` HTML 原型基线完整性与流程图拓扑准入/局部容器就近挂载双向合规、DB/Infra 双轨（`databases=none` 自动免检 DB） |
-| **`gzdc-release-gatekeeper`** | 发版双模式只读守门官 | `read_file`, `run_command`, `call_mcp_tool` | `pre-release`（`GO/NO-GO`）+ `post-release`（`ARCHIVE PASS/INCOMPLETE`，验证合流、归档无残留延期任务、本地或 Outline 归档与下一版本双源同步） |
+| **`gzdc-project-onboarder`** | 已有项目两阶段接入管家 | `read_file`, `write_file`, `edit_file`, `run_command`, `manage_task` | `discover` 只读盘点子项目/存量资产与引用链路；获用户确认后 `apply` 执行标准物理迁移（含全仓路径同步）或 `_ref.md` 原位引用，并支持本地/Outline Scrum 落地 |
+| **`gzdc-deliverable-auditor`** | 交付物只读审计员 | `read_file`, `run_command`, `manage_task` | 只读核验 `README.md` ↔ `manifest.json` 一致性、冻结端隔离、Task-First Scrum（本地或 Outline MCP 只读 `fetch`）、`file://` HTML 原型基线完整性与流程图拓扑准入/局部容器就近挂载双向合规、DB/Infra 双轨（`databases=none` 自动免检 DB） |
+| **`gzdc-release-gatekeeper`** | 发版双模式只读守门官 | `read_file`, `run_command`, `manage_task` | `pre-release`（`GO/NO-GO`）+ `post-release`（`ARCHIVE PASS/INCOMPLETE`，验证合流、归档无残留延期任务、本地或 Outline 归档与下一版本双源同步） |
 
 ---
 

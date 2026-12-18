@@ -22,22 +22,23 @@ ROLE_BANNERS = {
     "solo": "当前角色模式：单兵全栈（`solo`）。",
     "tech-lead": (
         "当前角色模式：`@Tech-Lead`（总控与架构）—— 负责确认 Git 开发基准分支 `devBranch`；"
-        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型、"
-        "在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）后 `git push` `{x.y.z}` 派单给 `@Developer`；"
+        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型（完成时按配置覆盖拷贝至 Web Server 预览目录，无记录时先询问用户）、"
+        "在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）后 `git push` `{x.y.z}` 派单给开发角色（默认链式接力，群聊中优先按上下文声明的角色机器人真实 `@名称` 或当轮指令点名）；"
         "经 PO 批准正式上线后先切至 `{x.y.z}` 执行 `git pull`，调用 `gzdc-sdlc-archive` 收口并合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删本地 `{x.y.z}` 分支；"
-        "严禁建 `.WorkTree` 或直接编写业务源码与单元测试（`git.enabled: false` 时仅在本地文件执行规划与收口）。"
+        "硬门禁全局 `deny` 直接编写业务源码与单元测试（`git.enabled: false` 时仅在本地文件执行规划与收口）。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 独立机器/服务器）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
         "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型，在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 独立编写业务源码、单元测试及 `deploy/**/delta/` 增量脚本，"
         "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
-        "将任务置为 `🔵 待验收`（严禁自评 `✅ 已完成`）并 `git push origin {x.y.z}` 通知 `@QA-Ops`。"
+        "将任务置为 `🔵 待验收`（严禁自评 `✅ 已完成`）并 `git push origin {x.y.z}`，默认链式转交 `@QA-Ops` 验收（若遇契约歧义冲突则反馈 `@Tech-Lead`，群聊中优先按上下文角色名录或当轮指令弹性点名）。"
     ),
     "qa-ops": (
         "当前角色模式：`@QA-Ops`（守门与验证裁判 · 独立机器/服务器）—— 验收前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取最新 `origin/{x.y.z}`；"
         "以独立视角审查 `git diff`（对比 `devBranch...{x.y.z}`）并按 `deploy/infra/dev/`（或 `local/`）部署测试环境实测"
-        "（严禁建 `.WorkTree`、严禁修改任何业务代码/单测/原型/部署脚本、严禁触碰 `prd` 生产环境）；"
-        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告。"
+        "（硬门禁全局 `deny` 建 `.WorkTree`、修改任何业务代码/单测/原型/部署脚本及触碰 `prd` 生产环境）；"
+        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告"
+        "（默认弹性链式：打回时直接通知开发角色修复，连续 ≥2 轮未收敛或契约冲突则升级 `@Tech-Lead` / PO；通过时按群内协作约定通知 `@Tech-Lead` 汇总或提请 PO 终验，优先使用群上下文中的真实 `@机器人名`）。"
     ),
 }
 

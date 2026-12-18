@@ -38,7 +38,7 @@ description: >-
 2. **基础设施基线合流 (`deploy/infra/**/`)**：
    - 若某环境（如 `prd` K8s）启用了 `full/` + `delta/{x.y.z}/` 且本版本有变更 YAML，将其最新配置合流更新回对应 `full/`。
 
-> 注：写入内外部 `full/` 时会触发 `guard-sdlc-paths.py` Hook 弹窗确认，向用户说明正在执行正式上线合流并获放行即可。
+> 注：为同时兼容桌面交互式终端与飞书等无头（Headless）长连接环境，`solo` 或 `@Tech-Lead` 在已获人类 PO 明确批准上线、正式开始合流 `full/` 前，可先写入临时归档锁 `_sdlc/.archive-lock`（内容为当前待归档版本号 `{x.y.z}`），`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 校验归档锁有效后将免弹窗放行 `full/` 合流写入；**合流步骤一结束，必须立即删除 `_sdlc/.archive-lock`**（例如执行 `rm _sdlc/.archive-lock`，注意不加 `-rf`/`-f`，严禁将 `.archive-lock` 提交入库）。
 
 ### 第 2 步：延期任务迁出与 Sprint 归档（区分本地模式与 Outline 模式）
 1. **先迁出未上线延期任务（防埋没丢失）**：检查活跃 `sprint{x.y.z}` 中是否存在未随本次版本上线的延期条目（如 `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`）；若有，**必须先将其移入下一版本 `sprint{next}`（或退回 `Backlog` 并置为 `📥 待排期`，严格保持其已锁定的任务 ID 不变）**。

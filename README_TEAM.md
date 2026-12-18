@@ -36,6 +36,8 @@
 3 个角色通常部署在**不同的电脑或独立服务器**上，仅通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录（详见[主页目录结构说明](./README.md#三具体会在项目中发生什么_sdlc-目录结构)）：
 - **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、立即删除本机 worktree，并通过 `git push origin {x.y.z}` 推送远端；`@Tech-Lead` 与 `@QA-Ops` 在各自服务器上无需看到 `@Developer` 的 worktree。
 - **防卡旧版本分支三步同步**：`@Developer` 与 `@QA-Ops` 每次开工前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`，避免跨迭代时停留在上一版旧分支。
+- **弹性链式接力与角色别名解耦**：默认采用最省跳数的链式流转（`PO ↔ Tech-Lead → Developer → QA-Ops`，`REJECTED` 默认直连打回开发修复；连续 ≥ 2 轮未收敛或契约冲突时弹性升级 `Tech-Lead` / PO 裁决）；在多机器人群聊网关（如 `agent-hub`）中，各角色自动识别群上下文声明的角色机器人真实 `@名称` 或遵从用户当轮显式指定的交接对象，无需将机器人名称硬编码写死。
+- **原型 Web Server 自动覆盖预览（不改 Git 行为）**：`@Tech-Lead` 产出或更新 `_sdlc/design/<subproject>/` HTML 原型时，若尚未记录 Web Server 配置会先询问用户（本地文件夹或远程 IP + 文件夹），完成后自动将原型拷贝至 `<WebServer文件夹>/<subproject>/` 并覆盖已有文件，方便人类 PO 在线直开预览。
 - **Outline 模式跨机凭证说明**：若 Scrum 采用 Outline 云端模式，因 MCP Token 文件被 `.gitignore` 保护不入 Git，3 台服务器各自首次接入时均须在本机配好 `outline` MCP。
 
 ```mermaid

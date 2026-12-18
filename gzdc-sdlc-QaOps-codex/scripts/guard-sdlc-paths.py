@@ -13,6 +13,7 @@ from _sdlc_utils import (
     extract_tool_invocation,
     get_frozen_patterns,
     get_protected_full_patterns,
+    has_active_archive_lock,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -217,6 +218,7 @@ def main() -> None:
                         f"[gzdc-sdlc] 目标路径 `{rel_posix}` 位于已冻结（`inactive`）子项目 `{fp}` 内。"
                         f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
                     ),
+                    hard_deny=(role in ("developer", "qa-ops")),
                 )
                 return
 
@@ -231,29 +233,44 @@ def main() -> None:
                 allow=False,
                 reason=(
                     f"[gzdc-sdlc] `{ref_hit}` 声明该模块为外部/云端引用（`external_ref` / `outline`）。"
-                    f"严禁在 `_sdlc/` 内部双写实体文件 `{rel_posix}`（应通过 `_ref.md` 指向的原路径或对应 MCP 操作）。请确认是否放行。"
+                    f"严禁在 `_sdlc/` 内部双写实体文件 `{rel_posix}`（应通过 `_ref.md` 指向的原路径或对应 MCP 操作）。"
                 ),
+                hard_deny=True,
             )
             return
 
-        # 3. Role-based write isolation (TechLead / Developer / QaOps separation of duties)
+        # 3. Role-based write isolation (TechLead / Developer / QaOps separation of duties -> unconditional hard deny)
         role_reason = check_role_write_restriction(role, rel_posix)
         if role_reason:
-            emit_pre_tool_decision(host, allow=False, reason=role_reason)
+            emit_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
             return
 
-        # 4. Protect DB / Infra full/ baseline directories (exempting initial comment-only bootstrap stubs)
+        # 4. Protect DB / Infra full/ baseline directories (exempting initial comment-only stubs & active archive lock)
         protected_patterns = get_protected_full_patterns(manifest)
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
+                continue
+            if role in ("developer", "qa-ops"):
+                emit_pre_tool_decision(
+                    host,
+                    allow=False,
+                    reason=(
+                        f"[gzdc-sdlc · {role} 角色门禁] 严禁修改生产全量基线文件 `{rel_posix}`。"
+                        "研发测试期仅允许维护 `delta/{x.y.z}/` 增量脚本，正式上线后的 `full/` 合流仅由 @Tech-Lead 执行。"
+                    ),
+                    hard_deny=True,
+                )
+                return
+            if role in ("solo", "tech-lead") and has_active_archive_lock(root, manifest):
                 continue
             emit_pre_tool_decision(
                 host,
                 allow=False,
                 reason=(
                     f"[gzdc-sdlc] 即将修改生产全量基线文件 `{rel_posix}`。"
-                    "研发测试期严禁修改 DB 或 Infra 的 `full/` 基线（仅允许正式上线后合流）。请确认是否允许本次写入。"
+                    "研发测试期严禁修改 DB 或 Infra 的 `full/` 基线（正式上线执行 `gzdc-sdlc-archive` 时可先写入 `_sdlc/.archive-lock` 免弹窗合流）。请确认是否允许本次写入。"
                 ),
+                hard_deny=False,
             )
             return
 

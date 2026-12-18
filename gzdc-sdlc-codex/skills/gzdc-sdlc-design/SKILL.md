@@ -7,7 +7,9 @@ description: >-
   flow-*.html with contextual functional-unit link co-location and state-preserving return anchors,
   apply graded user confirmation (auto-sync and proceed without interruption for minor unambiguous
   adjustments on existing pages; require explicit user preview confirmation for new features/pages,
-  major redesigns, complex flow-*.html topologies, or ambiguous UI specs), and link back to sprint{x.y.z}
+  major redesigns, complex flow-*.html topologies, or ambiguous UI specs), auto-copy completed
+  prototypes to a configured local or remote Web Server directory (asking once if unconfigured,
+  overwriting existing files without altering Git behavior), and link back to sprint{x.y.z}
   column 8 '实施详情' (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
@@ -77,3 +79,28 @@ _sdlc/design/
         - **同时满足**：① **既有页面内的局部小改**——在已有 Page / 弹窗上调整布局、样式间距、文案、修复 UI 缺陷（`🐛 缺陷`），或增删改含义明确的常规字段/筛选项/按钮；② **需求信息明确**——用户给出的调整位置与预期表现清晰，无交互歧义（注：若该既有页面此前尚无基线原型，仍先逆向源码补齐完整基线再叠加本次小改，同样无需专门停下等待确认）。
      2. **必须前置确认（产出/更新原型后暂停，请用户双击预览拍板后再编码 / 派单）**：
         - **命中任一情形**：① **全新功能或新增页面**（新建独立 Page、Tab 视图或核心业务弹窗）；② **大幅改版**（既有页面的核心结构重排或主交互流重构）；③ **涉及复杂流程图**（命中第 3.(b) 必出边界，需新增或修改 `flow-<topic>.html`）；④ **需求存在留白**（用户仅给宏观目标，具体布局、交互路径或字段呈现存在多种理解）。
+
+---
+
+## 5. 原型预览 Web Server 检查与自动覆盖同步（不改变 Git 行为）
+
+为同时兼顾本地离线打开与远端服务器 / 群聊在线预览，**在不改变既有 Git 分支与提交流程的前提下**，每次产出或更新 `_sdlc/design/<subproject>/` 原型时执行以下 Web Server 同步规范：
+
+1. **先检查 Web Server 记录（无记录必先询问用户）**：
+   - 查阅 `_sdlc/README.md`（「原型预览 Web Server」配置项）与 `_sdlc/manifest.json` 的 `designPreview` 字段；
+   - **若尚未记录任何 Web Server 配置**，先向用户询问 Web Server 信息：
+     - **远程 Web Server（`remote`）**：请用户提供 **远程 IP 地址**（支持 `[用户名@]IP`，如 `root@192.168.101.191`，及非 22 的可选端口）与 **远程文件夹地址**（如 `/var/www/html/prototypes/my-app`），以及可选的浏览器预览 URL 前缀（`previewUrl`）；
+     - **本地 Web Server（`local`）**：请用户提供 **本机文件夹地址**（如 `/usr/local/var/www/prototypes/my-app`）及可选 `previewUrl`；
+     - **不启用 Web Server 拷贝（`none`）**：若纯本机双击预览无需同步 Web Server，允许用户确认为 `none`（持久化后不再重复追问）。
+   - **持久化与机密红线**：拿到用户答复后写入 `_sdlc/README.md` 与 `_sdlc/manifest.json`（如 `"designPreview": {"mode": "remote", "host": "root@192.168.101.191", "port": 22, "targetDir": "/var/www/html/prototypes/my-app", "previewUrl": ""}`）；**严禁在任何入库文件写入明文 SSH 密码或私钥**（远程传输复用本机免密 SSH 公钥）。
+2. **原型完成后自动拷贝并覆盖已有文件**：
+   - 当 `designPreview.mode` 为 `local` 或 `remote` 时，每次完成 `_sdlc/design/<subproject>/` 下的 `index.html`（及关联 `flow-*.html`、`assets/`）写入后，立即拷贝一份至 Web Server 目标目录 `<targetDir>/<subproject>/`，**若已有同名文件直接原地覆盖**（保留 `<subproject>/` 子目录以确保 `./flow-*.html` 相对跳转不断链且多子项目不互盖，**严禁执行 `rm -rf`**）：
+     - **`local` 本机拷贝**：
+       ```bash
+       mkdir -p "<targetDir>/<subproject>" && cp -Rf "_sdlc/design/<subproject>/." "<targetDir>/<subproject>/"
+       ```
+     - **`remote` 远程拷贝**（开启 `BatchMode=yes` 防止无头会话挂起等待密码输入）：
+       ```bash
+       ssh -o BatchMode=yes -p <port> <host> "mkdir -p '<targetDir>/<subproject>'" && scp -o BatchMode=yes -P <port> -r "_sdlc/design/<subproject>/." "<host>:<targetDir>/<subproject>/"
+       ```
+   - 同步完成后，在回复（或群消息）中告知已覆盖同步的目标文件夹路径（若配置了 `previewUrl` 则附上完整预览链接）。

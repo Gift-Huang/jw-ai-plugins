@@ -42,7 +42,7 @@ access: readonly
 3. **下一版本自动接续与版本号一致性验证**：
    - 按十进制逢 9 进 1 生成的下一版本活跃 `sprint{next}` 已就绪（本地存在 `_sdlc/scrum/sprint{next}.md`；Outline 模式下远端 `迭代管理` 下存在 `sprint{next}` 且本地 `_sdlc/scrum/_ref.md` 已同步更新活跃迭代 ID）；
    - 已启用的 DB 与双轨 Infra 下已建好空的 `delta/{next}/` 目录（无空文件）；
-   - **`_sdlc/README.md`** 与 **`_sdlc/manifest.json`** 的当前基准版本（`currentVersion`）已一致同步更新为 `{next}`。
+   - **`_sdlc/README.md`** 与 **`_sdlc/manifest.json`** 的当前基准版本（`currentVersion`）已一致同步更新为 `{next}`，且临时归档锁 `_sdlc/.archive-lock` 已删除清理（未残留入库）。
 4. **Git 合流、Tag、推送与分支清理验证** *(仅当 `manifest.json` 中 `git.enabled: true` 时核验；`git.enabled: false` 自动豁免)*：
    - 核验版本号分支 `{x.y.z}` 已合并入本地开发基准分支 `<devBranch>`，且存在纯数字版本 Tag `{x.y.z}`（`git tag -l {x.y.z}`）；
    - 若仓库配置了 remote，核验本地 `<devBranch>`（及 `{x.y.z}` Tag）已成功推送至远端对应开发分支；

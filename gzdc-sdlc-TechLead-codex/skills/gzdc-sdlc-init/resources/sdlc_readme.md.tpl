@@ -16,6 +16,7 @@
 | **Git 工作流模式** | `enabled` | `enabled`（启用分支与 `../.WorkTree` 隔离开发）或 `disabled`（纯本地文件修改） |
 | **Git 开发基准分支** | `develop` | 每次新 Sprint 从此分支切出 `{x.y.z}` 分支；归档时合并回此分支并打 Tag 推送（`disabled` 时填 `none`） |
 | **Worktree 根目录** | `../.WorkTree` | 位于项目根目录同级的 `.WorkTree` 目录，按 Task 独立创建并在合并回 `{x.y.z}` 后清理 |
+| **原型预览 Web Server** | 未配置（首次产出原型时确认） | 本地目录（`local:/path`）、远程目录（`remote:[user@]ip:/path`）或 `none`（原型完成后自动覆盖拷贝） |
 
 ---
 

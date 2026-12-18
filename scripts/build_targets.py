@@ -108,12 +108,12 @@ ROLE_CONFIGS: dict[str, dict] = {
         ],
         "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 总控与大脑：PM + 系统架构师）
 
-1. **Git 基准分支管理与串行接力铁律（防覆盖）**：
+1. **Git 基准分支管理与弹性链式接力铁律（防覆盖）**：
    - 初始化或未配置 `git` 时，由你向人类 PO 确认是否启用 Git 及选定开发基准分支 `devBranch`，持久化至 `_sdlc/manifest.json` 与 `_sdlc/README.md`（若 `git.enabled: false` 则全流程跳过 Git 命令仅改本地文件）。
-   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push -u origin {x.y.z}` 派单给 `@Developer`；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取 `@Developer` 与 `@QA-Ops` 最新提交。
+   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push -u origin {x.y.z}` 派单给开发角色（`@Developer`；多机器人群聊中优先使用群上下文声明的对应角色真实 `@机器人名称` 或按用户当轮指令弹性交接）；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
 2. **职责边界与运动员/裁判员隔离**：
-   - **你负责**：对接人类 PO 澄清需求与技术方案取舍、执行 `gzdc-sdlc-init`、在 `_sdlc/design/` 产出离线直开 HTML 原型与流程图（既有页明确局部小改同步原型免打断，新功能/新页/大幅改版/复杂流程图请 PO 预览确认）、在活跃 `sprint{x.y.z}` 按 4 态类型拆解条目并 100% 锁死第 8 列「实施详情」（初始置为 `⚪ 待开始`）后派单，以及获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口（含合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支）。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 下场写代码，Hook 全局拦截你直接编写或修改任何业务源码与单元测试文件**——所有编码实现必须派单交由 `@Developer` 完成。""",
+   - **你负责**：对接人类 PO 澄清需求与技术方案取舍、执行 `gzdc-sdlc-init`、在 `_sdlc/design/` 产出离线直开 HTML 原型与流程图（无 Web Server 记录时先询问用户本地/远程 Web Server 文件夹地址并落盘，原型完成后自动覆盖拷贝一份至 `<WebServer文件夹>/<subproject>/`；既有页明确局部小改同步原型免打断，新功能/新页/大幅改版/复杂流程图请 PO 预览确认）、在活跃 `sprint{x.y.z}` 按 4 态类型拆解条目并 100% 锁死第 8 列「实施详情」（初始置为 `⚪ 待开始`）后派单，以及获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口（可通过临时 `_sdlc/.archive-lock` 免弹窗合流 `full/`，随后合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支）。
+   - **硬门禁禁止**：**严禁创建 `.WorkTree` 下场写代码，Hook 四端硬 `deny` 拦截你直接编写或修改任何业务源码与单元测试文件**——所有编码实现必须派单交由开发角色完成。""",
         "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **{host_display}** 专用插件：专注 Git 基准分支治理、需求对齐、HTML 原型先行、任务契约拆单与上线归档合流打 Tag，**Hook 硬门禁物理禁止下场修改业务源码**。",
     },
     "developer": {
@@ -143,10 +143,10 @@ ROLE_CONFIGS: dict[str, dict] = {
 1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
    - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
    - **开工防卡旧版三步同步**：每次领单或修复打回缺陷前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约。
-   - **本机 `.WorkTree` 隔离开发与合并推送**：`.WorkTree` 仅在你本机可见（其他角色的服务器看不到），每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 开发自测；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，再通知 `@QA-Ops`。
+   - **本机 `.WorkTree` 隔离开发与弹性链式推送**：`.WorkTree` 仅在你本机可见（其他角色的服务器看不到），每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 开发自测；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，随后默认链式转交验收角色（`@QA-Ops`；群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
 2. **职责边界与提测红线**：
    - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型，编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
-   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并反馈 `@Tech-Lead`；**Hook 全局禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。""",
+   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并反馈 `@Tech-Lead`；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。""",
         "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 版本分支下使用项目同级 `../.WorkTree` 隔离开发各 Task 并合并清理，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。",
     },
     "qa-ops": {
@@ -176,8 +176,8 @@ ROLE_CONFIGS: dict[str, dict] = {
    - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化；多角色跨服务器协作通过远端 `origin` 接力。
    - **验收前防卡旧版三步同步**：每次审查与部署测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取 `@Developer` 已合并推送的最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），在 `{x.y.z}` 执行 **`git add` + `git commit` + `git push origin {x.y.z}`**，再输出二合一验收报告。
 2. **运动员 / 裁判员绝对物理隔离**：
-   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**。
-   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 全局强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。""",
+   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、按 `_sdlc/deploy/infra/dev/`（或 `local/`）部署测试环境跑真实接口/功能/回归验证；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），并输出**「Code Review + 测试环境实测二合一验收报告」**（默认弹性链式：打回时直接转交开发角色修复，连续 ≥2 轮未收敛或契约冲突则升级 `@Tech-Lead` / PO；通过时按团队约定通知 `@Tech-Lead` 汇总或提请 PO 终验，群聊中优先使用群上下文对应角色机器人的真实 `@名称`）。
+   - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制拦截对任何业务源码、单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 脚本的写入操作**（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 更新验收状态），彻底杜绝裁判下场替开发改 Bug；**严禁执行 `prd` 生产环境部署命令**。""",
         "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署员）** 角色的 **{host_display}** 专用插件：在 `{{x.y.z}}` 待测版本分支专注独立 `git diff` 挑刺审查、测试服部署实测与出具二合一验收报告，**Hook 全局锁定业务代码与部署脚本只读，杜绝裁判下场改代码**。",
     },
 }
@@ -188,8 +188,8 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
         "ASK_TOOL_HINT": "优先调用 `ask_question` 工具或输出清晰编号清单",
         "MCP_CONFIG_PATH": ".agents/mcp_config.json",
         "MCP_RELOAD_HINT": "提示用户在 `... > MCP Servers` 刷新启用 `outline` 后回复“继续”",
-        "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit_file`, `run_command`, `call_mcp_tool`",
-        "AGENT_TOOLS_READONLY": "`read_file`, `run_command`, `call_mcp_tool`",
+        "AGENT_TOOLS_READWRITE": "`read_file`, `write_file`, `edit_file`, `run_command`, `manage_task`",
+        "AGENT_TOOLS_READONLY": "`read_file`, `run_command`, `manage_task`",
         "SHELL_TOOL_NAME": "run_command",
         "MCP_INIT_SETUP_SECTION": """1. **配置 `.agents/mcp_config.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.agents/mcp_config.json` 中合并写入（保留已有其他 `mcpServers`）：
@@ -456,9 +456,9 @@ def build_agent_file(
 
     if host == "antigravity":
         tools = (
-            "[read_file, write_file, edit_file, run_command, call_mcp_tool]"
+            "[read_file, write_file, edit_file, run_command, manage_task]"
             if access == "readwrite"
-            else "[read_file, run_command, call_mcp_tool]"
+            else "[read_file, run_command, manage_task]"
         )
         content = (
             f"---\n"

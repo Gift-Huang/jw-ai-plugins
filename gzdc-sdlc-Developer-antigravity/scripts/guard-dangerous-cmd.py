@@ -15,6 +15,7 @@ from _sdlc_utils import (
     get_base_dir,
     get_frozen_patterns,
     get_protected_full_patterns,
+    has_active_archive_lock,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -173,12 +174,14 @@ def resolve_sdlc_target(roots: list[str], base_dir: str, raw_path: str) -> tuple
     return fallback_root, False, clean_raw
 
 
-def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, role: str) -> list[str]:
+def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, role: str) -> tuple[list[str], list[str]]:
+    """Return (hard_deny_reasons, confirmable_reasons)."""
     base_dir = get_base_dir(payload)
     tokens = extract_candidate_tokens(cmd)
     has_write_intent = bool(SHELL_WRITE_VERBS_RE.search(cmd))
     explicit_write_targets = extract_explicit_shell_write_targets(cmd) if role != "solo" else []
-    reasons: list[str] = []
+    hard_reasons: list[str] = []
+    confirm_reasons: list[str] = []
     manifest_cache: dict[str, dict] = {}
 
     def get_cached_manifest(r: str) -> dict:
@@ -187,7 +190,7 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, rol
         return manifest_cache[r]
 
     if role in ("developer", "qa-ops") and PRD_EXEC_RE.search(cmd):
-        reasons.append(
+        hard_reasons.append(
             f"角色 `{role}` 尝试直接执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产发布须经人类 PO 批准）"
         )
 
@@ -202,13 +205,20 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, rol
 
         for fp in frozen_pats:
             if matches_sdlc_pattern(rel, fp):
-                reasons.append(f"Shell 命令触碰已冻结子项目 (`{fp}`)")
+                msg = f"Shell 命令触碰已冻结子项目 (`{fp}`)"
+                if role in ("developer", "qa-ops"):
+                    hard_reasons.append(msg)
+                else:
+                    confirm_reasons.append(msg)
                 break
 
         if has_write_intent:
             for pat in full_pats:
                 if matches_sdlc_pattern(rel, pat):
-                    reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel}`)")
+                    if role in ("developer", "qa-ops"):
+                        hard_reasons.append(f"角色 `{role}` 严禁通过 Shell 写入/修改生产全量基线 (`{rel}`)")
+                    elif not has_active_archive_lock(matched_root, manifest):
+                        confirm_reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel}`)")
                     break
 
     for wtarget in explicit_write_targets:
@@ -217,9 +227,9 @@ def check_workspace_path_bypasses(payload: dict, roots: list[str], cmd: str, rol
             continue
         role_err = check_role_write_restriction(role, rel_w)
         if role_err:
-            reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
+            hard_reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
 
-    return list(dict.fromkeys(reasons))
+    return list(dict.fromkeys(hard_reasons)), list(dict.fromkeys(confirm_reasons))
 
 
 def main() -> None:
@@ -247,22 +257,32 @@ def main() -> None:
         emit_pre_tool_decision(host, allow=True)
         return
 
-    matched_labels: list[str] = []
+    confirmable_labels: list[str] = []
     for pattern, label in DANGEROUS_PATTERNS:
         if re.search(pattern, cmd, re.IGNORECASE):
-            matched_labels.append(label)
+            confirmable_labels.append(label)
 
-    matched_labels.extend(check_workspace_path_bypasses(payload, roots, cmd, role))
+    hard_labels, extra_confirm_labels = check_workspace_path_bypasses(payload, roots, cmd, role)
+    confirmable_labels.extend(extra_confirm_labels)
 
-    if matched_labels:
-        summary = "、".join(dict.fromkeys(matched_labels))
+    if hard_labels:
+        summary = "、".join(dict.fromkeys(hard_labels + confirmable_labels))
+        emit_pre_tool_decision(
+            host,
+            allow=False,
+            reason=f"[gzdc-sdlc] 检测到角色边界越权或禁区写入（{summary}），已被硬门禁拦截。",
+            hard_deny=True,
+        )
+    elif confirmable_labels:
+        summary = "、".join(dict.fromkeys(confirmable_labels))
         emit_pre_tool_decision(
             host,
             allow=False,
             reason=(
-                f"[gzdc-sdlc] 检测到受保护路径操作、角色越界或高危命令（{summary}）。"
+                f"[gzdc-sdlc] 检测到受保护路径操作或高危命令（{summary}）。"
                 "按团队流程红线，执行前必须明确告知影响范围并获得用户显式批准。"
             ),
+            hard_deny=False,
         )
     else:
         emit_pre_tool_decision(host, allow=True)

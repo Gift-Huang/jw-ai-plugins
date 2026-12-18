@@ -28,6 +28,7 @@ ROLE_ALIASES = {
 }
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
+ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
 TECHLEAD_EXTRA_ALLOWED_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
 TECHLEAD_EXTRA_ALLOWED_EXACT = (".gitignore", ".mcp.json", ".agents", ".codex", ".qwen", ".claude")
 
@@ -86,9 +87,22 @@ def extract_tool_invocation(payload: dict) -> tuple[str, dict]:
     return name, tool_input if isinstance(tool_input, dict) else {}
 
 
-def emit_pre_tool_decision(host: str, allow: bool, reason: str = "") -> None:
-    """Emit PreToolUse permission response matching the target host's wire protocol."""
-    if not allow and os.environ.get("GZDC_SDLC_ALLOW_PROTECTED") == "1" and host == "codex":
+def emit_pre_tool_decision(
+    host: str,
+    allow: bool,
+    reason: str = "",
+    *,
+    hard_deny: bool = False,
+) -> None:
+    """Emit PreToolUse permission response matching the target host's wire protocol.
+
+    - `hard_deny=True`: Unconditional hard block across all 4 hosts (role boundary violations,
+      split-brain `_ref.md` writes, or Developer/QaOps tampering with `full/` / frozen paths).
+      Never bypassed by `GZDC_SDLC_ALLOW_PROTECTED=1` or headless `--dangerously-*` / `--yolo` flags.
+    - `hard_deny=False`: Confirmable safety gate (`force_ask` on Antigravity, `ask` on Claude/Qwen,
+      `deny` on Codex); can be pre-authorized across all 4 hosts via `GZDC_SDLC_ALLOW_PROTECTED=1`.
+    """
+    if not allow and not hard_deny and os.environ.get("GZDC_SDLC_ALLOW_PROTECTED") == "1":
         allow = True
 
     if host in ("claude", "qwen"):
@@ -103,7 +117,7 @@ def emit_pre_tool_decision(host: str, allow: bool, reason: str = "") -> None:
             out = {
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
-                    "permissionDecision": "ask",
+                    "permissionDecision": "deny" if hard_deny else "ask",
                     "permissionDecisionReason": reason,
                 }
             }
@@ -115,9 +129,13 @@ def emit_pre_tool_decision(host: str, allow: bool, reason: str = "") -> None:
             print(json.dumps({}))
         else:
             codex_reason = (
-                f"{reason}"
-                "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
-                "请由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动 Codex 会话或通过 /hooks 临时放行。）"
+                reason
+                if hard_deny
+                else (
+                    f"{reason}"
+                    "（Codex 下如需执行已获用户明确批准的上线合流或受保护操作，"
+                    "请由用户在终端以环境变量 GZDC_SDLC_ALLOW_PROTECTED=1 启动 Codex 会话或通过 /hooks 临时放行。）"
+                )
             )
             out = {
                 "hookSpecificOutput": {
@@ -132,6 +150,8 @@ def emit_pre_tool_decision(host: str, allow: bool, reason: str = "") -> None:
     # Default: Antigravity
     if allow:
         print(json.dumps({"decision": "allow"}))
+    elif hard_deny:
+        print(json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False))
     else:
         print(json.dumps({"decision": "force_ask", "reason": reason}, ensure_ascii=False))
 
@@ -191,10 +211,10 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
         )
 
     if role == "developer":
-        if clean in ("_sdlc/README.md", "_sdlc/manifest.json"):
+        if clean in ("_sdlc/README.md", "_sdlc/manifest.json", ARCHIVE_LOCK_REL):
             return (
-                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目治理事实源或门禁配置 `{clean}`"
-                "（版本基线与子项目矩阵归属 @Tech-Lead 维护）。"
+                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目治理事实源、门禁配置或归档锁 `{clean}`"
+                "（版本基线、子项目矩阵与上线归档合流归属 @Tech-Lead 维护）。"
             )
         if clean == "_sdlc/design" or clean.startswith("_sdlc/design/"):
             return (
@@ -316,6 +336,26 @@ def get_protected_full_patterns(manifest: dict) -> list[str]:
     if isinstance(extra, list):
         patterns.extend(p.strip() for p in extra if isinstance(p, str) and p.strip())
     return list(dict.fromkeys(patterns))
+
+
+def has_active_archive_lock(root: str, manifest: dict) -> bool:
+    """Check if `_sdlc/.archive-lock` is present and matches `manifest.currentVersion` for headless `full/` merge."""
+    if not root:
+        return False
+    lock_path = os.path.join(root, "_sdlc", ".archive-lock")
+    if not os.path.isfile(lock_path):
+        return False
+    try:
+        with open(lock_path, "r", encoding="utf-8") as lf:
+            token = lf.read().strip()
+    except Exception:
+        return False
+    if not token:
+        return False
+    cur_ver = manifest.get("currentVersion")
+    if isinstance(cur_ver, str) and cur_ver.strip():
+        return token == cur_ver.strip()
+    return bool(re.match(r"^\d+\.\d+\.\d+$", token))
 
 
 @lru_cache(maxsize=128)

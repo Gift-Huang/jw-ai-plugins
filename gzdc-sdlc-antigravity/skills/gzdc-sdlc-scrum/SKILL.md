@@ -64,7 +64,7 @@ description: >-
        git worktree remove "../.WorkTree/<repo-name>/<TaskID>"
        git branch -d "task/<TaskID>"
        ```
-     - **跨机提测前必检（防漏合 Worktree）**：由于 `.WorkTree` 仅存在于 `@Developer` 本机，`@QA-Ops` 与 `@Tech-Lead` 在其他服务器看不到你的 worktree，因此 `@Developer` 执行 `git push origin {x.y.z}` 提测前，**必须在本机核验 `git worktree list` 确认本次提测 Task 的 worktree 确已合入本地 `{x.y.z}` 且已删除清理**，随后推送远端通知 `@QA-Ops` 验收。
+     - **跨机提测前必检与弹性链式交接（防漏合 Worktree）**：由于 `.WorkTree` 仅存在于 `@Developer` 本机，`@QA-Ops` 与 `@Tech-Lead` 在其他服务器看不到你的 worktree，因此 `@Developer` 执行 `git push origin {x.y.z}` 提测前，**必须在本机核验 `git worktree list` 确认本次提测 Task 的 worktree 确已合入本地 `{x.y.z}` 且已删除清理**，随后推送远端并默认链式转交 `@QA-Ops` 验收（若遇契约歧义则反馈 `@Tech-Lead`；在多机器人群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
 
 ---
 
@@ -90,7 +90,7 @@ description: >-
    - 一旦本 Sprint 所有待办条目的 `实施详情` 均已 100% 确定，按优先级与架构依赖顺序（如高危 `🛡️ 安全` / `🔥 紧急` 优先，DB 增量脚本 → 后端契约与服务 → 各前端/客户端 → 单测与构建校验）**连续完成整个 Sprint 的全部条目**；
    - 每推进一个条目实时同步其状态：
      - **单兵全栈模式（`solo`）**：在 `{x.y.z}` 分支提交锁定契约后，每个条目按第 2 节在 `../.WorkTree` 独立开发并合并回 `{x.y.z}`、删除 worktree（`git.enabled: false` 时直接改本地文件），状态按 `⚪ 待开始` → `🟡 进行中` → `✅ 已完成` 流转（亦可按需经 `🔵 待验收` 执行独立 `gzdc-sdlc-qa` 验收）；
-     - **多角色接力模式（`TechLead` / `Developer` / `QaOps`）**：启用 Git 时围绕版本分支 `{x.y.z}` 串行接力（`git.enabled: false` 时跳过 Git 同步仅改本地文件）——`@Tech-Lead` 从 `devBranch` 切出/同步 `{x.y.z}`，锁死第 8 列「实施详情」与 HTML 原型（既有页面明确小改直接同步原型免打断，新页面/新功能/大幅改版/复杂 `flow` 经 PO 确认）后置为 `⚪ 待开始` 并提交 **`git push -u origin {x.y.z}`** 派单；`@Developer` 在 `{x.y.z}` `git pull` 后，于 `../.WorkTree` 按 Task 独立开发自测全绿、置为 **`🔵 待验收`**（严禁越权自评为 `✅ 已完成`），合并回本地 `{x.y.z}` 并删除 worktree 后 **`git push origin {x.y.z}`** 通知 `@QA-Ops`；`@QA-Ops` 在 `{x.y.z}` `git pull` 独立审查与测试服实测通过后才置为 **`✅ 已完成`**（未通过退回 `🟡 进行中`）并 **`git push origin {x.y.z}`**。
+     - **多角色弹性链式接力模式（`TechLead` / `Developer` / `QaOps`）**：启用 Git 时围绕版本分支 `{x.y.z}` 串行接力（`git.enabled: false` 时跳过 Git 同步仅改本地文件）——`@Tech-Lead` 从 `devBranch` 切出/同步 `{x.y.z}`，锁死第 8 列「实施详情」与 HTML 原型（完成时覆盖同步至已配置的 Web Server 预览目录；既有页面明确小改直接同步免打断，新页面/新功能/大幅改版/复杂 `flow` 经 PO 确认）后置为 `⚪ 待开始` 并提交 **`git push -u origin {x.y.z}`** 派单；`@Developer` 在 `{x.y.z}` `git pull` 后，于 `../.WorkTree` 按 Task 独立开发自测全绿、置为 **`🔵 待验收`**（严禁越权自评为 `✅ 已完成`），合并回本地 `{x.y.z}` 并删除 worktree 后 **`git push origin {x.y.z}`** 默认链式转交验收角色（`@QA-Ops`）；`@QA-Ops` 在 `{x.y.z}` `git pull` 独立审查与测试服实测通过后置为 **`✅ 已完成`**（未通过退回 `🟡 进行中`，默认直连打回开发角色修复，连续 ≥2 轮未收敛或契约冲突则弹性升级 `@Tech-Lead` / PO）并 **`git push origin {x.y.z}`**（群聊网关内优先按上下文声明的角色机器人真实 `@名称` 或当轮指令点名，不死板写死名字）。
    - **编码全过程严禁再因方案细节停下打断用户**（仅触发删库、写 `full/` 基线等安全红线，或 `@Developer` 发现上游契约矛盾需退回 `@Tech-Lead` 澄清除外）。
    - *(注：若用户明确指定“只做某一个 `Task ID`”，则仅对该指定条目执行预检补齐与编码。)*
 
