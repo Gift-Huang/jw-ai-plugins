@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Developer) (Qwen Code)  
 **插件标识**：`gzdc-sdlc-Developer-qwen`（清单名：`gzdc-sdlc-developer-qwen`）  
 **角色模式**：`developer`（@Developer 实现与自测版 · developer）  
-**当前版本**：`2.2.2`
+**当前版本**：`2.2.3`
 
 ---
 
@@ -66,7 +66,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-Developer-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.2 · @Developer 实现与自测版 · developer）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.3 · @Developer 实现与自测版 · developer）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

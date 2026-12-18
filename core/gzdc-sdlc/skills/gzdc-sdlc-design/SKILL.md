@@ -5,12 +5,12 @@ description: >-
   restore complete baseline functional prototypes before overlaying incremental UI changes in offline
   file:// compatible index.html, apply general topological complexity thresholds (default-exempt) for
   flow-*.html with contextual functional-unit link co-location and state-preserving return anchors,
-  apply graded user confirmation (auto-sync and proceed without interruption for minor unambiguous
-  adjustments on existing pages; require explicit user preview confirmation for new features/pages,
-  major redesigns, complex flow-*.html topologies, or ambiguous UI specs), auto-copy completed
-  prototypes to a configured local or remote Web Server directory (asking once if unconfigured,
-  overwriting existing files without altering Git behavior), and link back to sprint{x.y.z}
-  column 8 '实施详情' (local markdown or Outline).
+  apply graded user confirmation (auto-sync prototype to Web Server, notify user, and proceed without
+  pausing for adjustments or adding standard CRUD within existing features; require explicit user preview
+  confirmation for brand-new pages, major structural redesigns, complex flow-*.html topologies, or ambiguous UI specs),
+  auto-copy completed prototypes to a configured local or remote Web Server directory (asking upfront at the start
+  if unconfigured so the user can view prototypes immediately, overwriting existing files without altering Git behavior),
+  and link back to sprint{x.y.z} column 8 '实施详情' (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
 
@@ -72,23 +72,25 @@ _sdlc/design/
    - **全局壳层严格隔离**：**严禁**将特定业务功能的流程图入口提升或堆砌至应用级全局外壳区域（包括全局顶部导航栏、主菜单结构、页脚或全局原型辅助控制条等跨功能公共区域）。
 3. **状态保持的原位双向回跳**：
    - `flow-<topic>.html` 提供的返回入口必须携带目标业务功能在 `index.html` 中的对应视图路由标识或定位锚点（如 `href="./index.html#<target-view>"`），确保点击返回时**原位回到触发该流程的具体功能视图上下文**，而非笼统退回根首页。
-4. **分级确认机制与回填（「原型必同步防腐化，确认按改动幅度分两级」）**：
-   - 凡涉及界面或交互变更，`_sdlc/design/<subproject>/index.html` **必须先行同步更新**（确保原型永远与代码保持一致），并将 HTML 路径（免出流程图时显式注明 `免出 flow`）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端页面）对应条目第 8 列「实施详情」。
-   - **是否暂停打断用户预览确认，严格按改动幅度与需求明确度分为两档**：
-     1. **免打断直通（静默更新好原型直接进入编码 / 派单，无需用户二次确认）**：
-        - **同时满足**：① **既有页面内的局部小改**——在已有 Page / 弹窗上调整布局、样式间距、文案、修复 UI 缺陷（`🐛 缺陷`），或增删改含义明确的常规字段/筛选项/按钮；② **需求信息明确**——用户给出的调整位置与预期表现清晰，无交互歧义（注：若该既有页面此前尚无基线原型，仍先逆向源码补齐完整基线再叠加本次小改，同样无需专门停下等待确认）。
-     2. **必须前置确认（产出/更新原型后暂停，请用户双击预览拍板后再编码 / 派单）**：
-        - **命中任一情形**：① **全新功能或新增页面**（新建独立 Page、Tab 视图或核心业务弹窗）；② **大幅改版**（既有页面的核心结构重排或主交互流重构）；③ **涉及复杂流程图**（命中第 3.(b) 必出边界，需新增或修改 `flow-<topic>.html`）；④ **需求存在留白**（用户仅给宏观目标，具体布局、交互路径或字段呈现存在多种理解）。
+4. **分级确认机制与回填（「原型必同步防腐化，原功能改动/加 CRUD 告知即继续，新页面必等确认」）**：
+   - 凡涉及界面或交互变更，`_sdlc/design/<subproject>/index.html` **必须先行同步更新并自动覆盖拷贝至 Web Server**（确保原型永远与代码保持一致），并将 HTML 路径（免出流程图时显式注明 `免出 flow`）回填至当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP 更新远端页面）对应条目第 8 列「实施详情」。
+   - **是否暂停等待用户/PO 预览确认，严格按以下两级分流**：
+     1. **免打断直通（完成原型并同步 Web Server、在消息中告知用户预览地址与改动点后直接继续往下，无需停下等确认）**：
+        - **适用范围**（需求明确无歧义时）：
+          - ① **原功能/既有页面内的调整优化**：调整布局、样式间距、文案、修复 UI 缺陷（`🐛 缺陷`），或增删改字段/筛选项/操作按钮；
+          - ② **在既有功能模块上增加常规增删改查（CRUD）能力**：包括在原功能页面内新增配套的新建/编辑表单弹窗或抽屉、详情查看、删除确认、批量操作与查询筛选等（注：若该既有页面此前尚无基线原型，先逆向源码补齐完整基线再叠加本次变更，同步告知用户预览地址后同样直接继续往下）。
+     2. **必须前置确认（完成原型并同步 Web Server 后暂停，把预览地址发给用户/PO，必须等用户确认拍板后再往下推进）**：
+        - **命中任一情形**：① **新增独立页面**（新建全新 Page、全新导航菜单路由视图）；② **大幅改版**（既有页面的核心架构颠覆重排或主交互流重构）；③ **涉及复杂流程图**（命中第 3.(b) 必出边界，需新增或修改 `flow-<topic>.html`）；④ **需求存在留白**（具体布局、交互路径或字段规则存在多种理解需用户定夺）。
 
 ---
 
-## 5. 原型预览 Web Server 检查与自动覆盖同步（不改变 Git 行为）
+## 5. 原型预览 Web Server 前置检查与自动覆盖同步（不改变 Git 行为）
 
-为同时兼顾本地离线打开与远端服务器 / 群聊在线预览，**在不改变既有 Git 分支与提交流程的前提下**，每次产出或更新 `_sdlc/design/<subproject>/` 原型时执行以下 Web Server 同步规范：
+为确保人类 PO（尤其在飞书群跨服务器协作时）从一开始就能直接打开查看 HTML 原型，**在不改变既有 Git 分支与提交流程的前提下**，执行以下 Web Server 前置询问与自动同步规范：
 
-1. **先检查 Web Server 记录（无记录必先询问用户）**：
+1. **一开始即检查 Web Server 记录（未配置必先询问确认，否则用户看不到原型）**：
    - 查阅 `_sdlc/README.md`（「原型预览 Web Server」配置项）与 `_sdlc/manifest.json` 的 `designPreview` 字段；
-   - **若尚未记录任何 Web Server 配置**，先向用户询问 Web Server 信息：
+   - **若尚未记录任何 Web Server 配置**，必须在开始时立即向用户询问确认 Web Server 信息：
      - **远程 Web Server（`remote`）**：请用户提供 **远程 IP 地址**（支持 `[用户名@]IP`，如 `root@192.168.101.191`，及非 22 的可选端口）与 **远程文件夹地址**（如 `/var/www/html/prototypes/my-app`），以及可选的浏览器预览 URL 前缀（`previewUrl`）；
      - **本地 Web Server（`local`）**：请用户提供 **本机文件夹地址**（如 `/usr/local/var/www/prototypes/my-app`）及可选 `previewUrl`；
      - **不启用 Web Server 拷贝（`none`）**：若纯本机双击预览无需同步 Web Server，允许用户确认为 `none`（持久化后不再重复追问）。

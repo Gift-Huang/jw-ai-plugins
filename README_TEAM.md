@@ -17,9 +17,9 @@
 | 群内角色 | 合并承担的岗位 | 推荐 CLI 选型 | 内置组件（最小权限裁剪） | Python Hook 物理硬门禁（代码级防越权） |
 | :--- | :--- | :--- | :--- | :--- |
 | **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、终验测试环境效果、批准合并主干与正式上线 |
-| **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **禁止修改业务源码与单元测试**（仅允许写 `_sdlc/` 治理契约、HTML 原型与初始化配置，强制通过任务单派单给 `@Developer`） |
-| **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试编写者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 已完成` |
-| **`@QA-Ops`**<br/>`QaOps` 插件 | Code Reviewer + 测试工程师 + 测试服部署员 | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、单测、`design/`、`deploy/`（含 Shell 重定向/`sed -i`）全局强制只读**（仅允许更新 `sprint*.md` 验收状态，彻底杜绝裁判下场改 Bug）；禁止触碰 `prd` 生产部署 |
+| **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **禁止修改业务源码与单元测试**（允许写 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责向 PO 推荐确认 `devBranch`、技术/实施方案与新页面原型后派单） |
+| **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 已完成` |
+| **`@QA-Ops`**<br/>`QA-Ops` 插件 | Code Reviewer + 测试工程师 + 测试服部署执行员 | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署脚本（含 Shell 重定向/`sed -i`）全局强制只读**（部署脚本由 `@Developer` 开发，Ops 仅执行并在有问题时打回；仅允许更新 `sprint*.md` 状态及在 `e2e/`/`qa/`/`test-results/` 写独立验收测试与报告）；禁止触碰 `prd` 生产部署 |
 
 ### 12 个团队角色插件目录索引
 
@@ -27,7 +27,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **`@Tech-Lead`** | [`gzdc-sdlc-TechLead-antigravity`](./gzdc-sdlc-TechLead-antigravity/README.md) | [`gzdc-sdlc-TechLead-claude`](./gzdc-sdlc-TechLead-claude/README.md) | [`gzdc-sdlc-TechLead-codex`](./gzdc-sdlc-TechLead-codex/README.md) | [`gzdc-sdlc-TechLead-qwen`](./gzdc-sdlc-TechLead-qwen/README.md) |
 | **`@Developer`** | [`gzdc-sdlc-Developer-antigravity`](./gzdc-sdlc-Developer-antigravity/README.md) | [`gzdc-sdlc-Developer-claude`](./gzdc-sdlc-Developer-claude/README.md) | [`gzdc-sdlc-Developer-codex`](./gzdc-sdlc-Developer-codex/README.md) | [`gzdc-sdlc-Developer-qwen`](./gzdc-sdlc-Developer-qwen/README.md) |
-| **`@QA-Ops`** | [`gzdc-sdlc-QaOps-antigravity`](./gzdc-sdlc-QaOps-antigravity/README.md) | [`gzdc-sdlc-QaOps-claude`](./gzdc-sdlc-QaOps-claude/README.md) | [`gzdc-sdlc-QaOps-codex`](./gzdc-sdlc-QaOps-codex/README.md) | [`gzdc-sdlc-QaOps-qwen`](./gzdc-sdlc-QaOps-qwen/README.md) |
+| **`@QA-Ops`** | [`gzdc-sdlc-QA-Ops-antigravity`](./gzdc-sdlc-QA-Ops-antigravity/README.md) | [`gzdc-sdlc-QA-Ops-claude`](./gzdc-sdlc-QA-Ops-claude/README.md) | [`gzdc-sdlc-QA-Ops-codex`](./gzdc-sdlc-QA-Ops-codex/README.md) | [`gzdc-sdlc-QA-Ops-qwen`](./gzdc-sdlc-QA-Ops-qwen/README.md) |
 
 ---
 
@@ -86,7 +86,7 @@ sequenceDiagram
 
 > **前置环境**：本机已安装 **Python 3.9+**（安全门禁脚本仅使用 Python 标准库，零第三方依赖）。
 >
-> **互斥启用提醒**：**每个机器人的 CLI 实例内仅安装启用它所属的那一个角色插件**（例如 `@Tech-Lead` 实例只装 `TechLead` 包，`@QA-Ops` 实例只装 `QaOps` 包，切勿在同一个 CLI 实例内同时启用多个角色包或与单人 `Solo` 包混装，避免多套 Hook 门禁叠加）。
+> **互斥启用提醒**：**每个机器人的 CLI 实例内仅安装启用它所属的那一个角色插件**（例如 `@Tech-Lead` 实例只装 `TechLead` 包，`@QA-Ops` 实例只装 `QA-Ops` 包，切勿在同一个 CLI 实例内同时启用多个角色包或与单人 `Solo` 包混装，避免多套 Hook 门禁叠加）。
 
 ---
 
@@ -96,7 +96,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **`@Tech-Lead`** | `gzdc-sdlc-TechLead-antigravity` | `gzdc-sdlc-techlead-antigravity` |
 | **`@Developer`** | `gzdc-sdlc-Developer-antigravity` | `gzdc-sdlc-developer-antigravity` |
-| **`@QA-Ops`** | `gzdc-sdlc-QaOps-antigravity` | `gzdc-sdlc-qaops-antigravity` |
+| **`@QA-Ops`** | `gzdc-sdlc-QA-Ops-antigravity` | `gzdc-sdlc-qa-ops-antigravity` |
 
 - **从 GitHub 安装**（按机器人所属角色三选一）：
   ```bash
@@ -107,7 +107,7 @@ sequenceDiagram
   agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-Developer-antigravity
 
   # [@QA-Ops]
-  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-QaOps-antigravity
+  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-QA-Ops-antigravity
   ```
 - **从 Gitee（国内镜像）安装** *(将 `<DIR>` 替换为上表对应目录名)*：
   ```bash
@@ -136,7 +136,7 @@ sequenceDiagram
   claude plugin install gzdc-sdlc-developer-claude@jw-ai-plugins
 
   # [@QA-Ops]
-  claude plugin install gzdc-sdlc-qaops-claude@jw-ai-plugins
+  claude plugin install gzdc-sdlc-qa-ops-claude@jw-ai-plugins
   ```
 - **日常管理**：`claude plugin list` · `claude plugin uninstall <插件名>`
 
@@ -161,7 +161,7 @@ sequenceDiagram
   codex plugin add gzdc-sdlc-developer-codex@jw-ai-plugins
 
   # [@QA-Ops]
-  codex plugin add gzdc-sdlc-qaops-codex@jw-ai-plugins
+  codex plugin add gzdc-sdlc-qa-ops-codex@jw-ai-plugins
   ```
 - **日常管理**：`codex plugin list` · `codex plugin marketplace upgrade` · `codex plugin remove <插件名>@jw-ai-plugins`
 
@@ -173,7 +173,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **`@Tech-Lead`** | `gzdc-sdlc-TechLead-qwen` | `gzdc-sdlc-techlead-qwen` |
 | **`@Developer`** | `gzdc-sdlc-Developer-qwen` | `gzdc-sdlc-developer-qwen` |
-| **`@QA-Ops`** | `gzdc-sdlc-QaOps-qwen` | `gzdc-sdlc-qaops-qwen` |
+| **`@QA-Ops`** | `gzdc-sdlc-QA-Ops-qwen` | `gzdc-sdlc-qa-ops-qwen` |
 
 - **从 GitHub 安装**（按机器人所属角色三选一）：
   ```bash
@@ -184,7 +184,7 @@ sequenceDiagram
   git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-Developer-qwen && rm -rf /tmp/jw-ai-plugins
 
   # [@QA-Ops]
-  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-QaOps-qwen && rm -rf /tmp/jw-ai-plugins
+  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-QA-Ops-qwen && rm -rf /tmp/jw-ai-plugins
   ```
 - **从 Gitee（国内镜像）安装** *(将 `<DIR>` 替换为上表对应目录名)*：
   ```bash

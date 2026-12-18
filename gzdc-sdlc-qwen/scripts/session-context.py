@@ -12,6 +12,7 @@ from _sdlc_utils import (
     get_frozen_patterns,
     inspect_git_repo,
     load_manifest,
+    recommend_dev_branch,
     resolve_host,
     resolve_role,
 )
@@ -19,26 +20,27 @@ from _sdlc_utils import (
 VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
 
 ROLE_BANNERS = {
-    "solo": "当前角色模式：单兵全栈（`solo`）。",
+    "solo": "当前角色模式：单兵全栈（`solo` · 桌面 IDE 交互版）。",
     "tech-lead": (
-        "当前角色模式：`@Tech-Lead`（总控与架构）—— 负责确认 Git 开发基准分支 `devBranch`；"
-        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型（完成时按配置覆盖拷贝至 Web Server 预览目录，无记录时先询问用户）、"
-        "在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）后 `git push` `{x.y.z}` 派单给开发角色（默认链式接力，群聊中优先按上下文声明的角色机器人真实 `@名称` 或当轮指令点名）；"
-        "经 PO 批准正式上线后先切至 `{x.y.z}` 执行 `git pull`，调用 `gzdc-sdlc-archive` 收口并合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删本地 `{x.y.z}` 分支；"
-        "硬门禁全局 `deny` 直接编写业务源码与单元测试（`git.enabled: false` 时仅在本地文件执行规划与收口）。"
+        "当前角色模式：`@Tech-Lead`（总控与架构 · 与人类 PO 深度交互把关）—— 负责向 PO 推荐并确认 Git 开发基准分支 `devBranch` 与原型预览 Web Server（`designPreview`，未配置时开始即询问）；"
+        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至 Web Server"
+        "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须等用户确认）；"
+        "**拟定技术方案与实施方案后必须先呈请 PO 确认**，获认后在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）并 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
+        "经 PO 终验确认正式上线后切至 `{x.y.z}` `git pull`，调用 `gzdc-sdlc-archive` 收口合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端（无 remote 时自动完成本地归档）后删本地 `{x.y.z}` 分支；"
+        "硬门禁全局 `deny` 直接编写业务源码与单元测试。"
     ),
     "developer": (
-        "当前角色模式：`@Developer`（实现与自测 · 独立机器/服务器）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
-        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型，在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 独立编写业务源码、单元测试及 `deploy/**/delta/` 增量脚本，"
+        "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
+        "严格按 `sprint{x.y.z}` 已经 PO 确认锁定的「实施详情」与 HTML 原型，在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 连续自主完成业务源码、单元测试、`deploy/db/**/delta/` 增量 SQL 及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
         "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
-        "将任务置为 `🔵 待验收`（严禁自评 `✅ 已完成`）并 `git push origin {x.y.z}`，默认链式转交 `@QA-Ops` 验收（若遇契约歧义冲突则反馈 `@Tech-Lead`，群聊中优先按上下文角色名录或当轮指令弹性点名）。"
+        "将任务置为 `🔵 待验收`（严禁自评 `✅ 已完成`）并 `git push origin {x.y.z}`，自动链式转交 `@QA-Ops` 验收（仅遇上游契约自相矛盾无法实现时才反馈 `@Tech-Lead`）。"
     ),
     "qa-ops": (
-        "当前角色模式：`@QA-Ops`（守门与验证裁判 · 独立机器/服务器）—— 验收前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "以独立视角审查 `git diff`（对比 `devBranch...{x.y.z}`）并按 `deploy/infra/dev/`（或 `local/`）部署测试环境实测"
-        "（硬门禁全局 `deny` 建 `.WorkTree`、修改任何业务代码/单测/原型/部署脚本及触碰 `prd` 生产环境）；"
-        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告"
-        "（默认弹性链式：打回时直接通知开发角色修复，连续 ≥2 轮未收敛或契约冲突则升级 `@Tech-Lead` / PO；通过时按群内协作约定通知 `@Tech-Lead` 汇总或提请 PO 终验，优先使用群上下文中的真实 `@机器人名`）。"
+        "当前角色模式：`@QA-Ops`（守门与验证裁判 · 全自动审查与测试服实测）—— 验收前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取最新 `origin/{x.y.z}`；"
+        "以独立视角审查 `git diff`（对比 `devBranch...{x.y.z}`）并**只读执行** `@Developer` 编写的 `deploy/infra/dev/`（或 `local/`）部署脚本完成测试环境实测"
+        "（允许在独立黑盒测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`test-results/`、`.qa/` 或 `/tmp/` 编写自动化验收脚本与落盘结果；"
+        "硬门禁全局 `deny` 建 `.WorkTree`、修改任何业务代码/开发单测/原型/**部署脚本**及触碰 `prd` 生产部署——若部署脚本有问题一并打回 `@Developer` 修复）；"
+        "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中` 直连打回 `@Developer`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告。"
     ),
 }
 
@@ -114,19 +116,20 @@ def summarize_git_state(root: str, manifest: dict, role: str) -> str:
 
     branches = info["branches"]
     cur_br = info["current_branch"]
+    rec_br = recommend_dev_branch(branches, cur_br)
     if len(branches) <= 1:
         only_br = branches[0] if branches else (cur_br or "main")
         return (
-            f"Git 状态（待确认）：当前仅有 1 个本地分支 `{only_br}`。"
-            f"开工前请先询问用户是直接用 `{only_br}` 还是切出新分支作为开发基准分支，"
+            f"Git 状态（待确认）：当前仅有 1 个本地分支 `{only_br}`（建议直接使用 `{only_br}` 或切出新分支 `dev` 作为开发基准分支）。"
+            f"开工前请先给出该建议并向用户确认是直接用 `{only_br}` 还是切出新分支，"
             "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
         )
 
     br_list = ", ".join(f"`{b}`" for b in branches)
     cur_note = f"（当前位于 `{cur_br}`）" if cur_br else ""
     return (
-        f"Git 状态（待确认）：检测到多个本地分支 {br_list}{cur_note}。"
-        "开工前请先询问用户指定哪个分支作为开发基准分支，"
+        f"Git 状态（待确认）：检测到多个本地分支 {br_list}{cur_note}（推荐优先使用 `{rec_br}` 作为开发基准分支）。"
+        "开工前请附带该推荐分支向用户确认指定哪个分支作为开发基准分支，"
         "确认后写入 `_sdlc/manifest.json`（`git.enabled` / `git.devBranch`）与 `_sdlc/README.md`。"
     )
 
@@ -200,6 +203,12 @@ def summarize_root(root: str, multi: bool, role: str) -> str:
             )
 
     parts.append(summarize_git_state(root, manifest, role))
+
+    if role in ("solo", "tech-lead") and not isinstance(manifest.get("designPreview"), dict):
+        parts.append(
+            "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`（Web Server 预览目录）。"
+            "开始规划或涉及界面工作前请尽早向用户询问确认（远程 IP+目录、本机目录或 `none`）并持久化，确保用户能直接查看 HTML 原型。"
+        )
 
     return " ".join(parts)
 

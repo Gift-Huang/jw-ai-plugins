@@ -1,4 +1,4 @@
-# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.2.2)
+# GZDC SDLC — Claude Code 版 (`gzdc-sdlc-claude` · `gzdc-sdlc-claude` v2.2.3)
 
 面向 **Claude Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -50,7 +50,7 @@
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
 | **项目初始化 / 老项目接入** | `/gzdc-sdlc-claude:gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库与 Git 分支状态，向你确认是否启用 Git 与开发分支 `devBranch`、短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
-| **产品原型与按需流程图先行** | `/gzdc-sdlc-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开；既有页明确小改同步直通，新功能/新页/大幅改版请用户确认）；复杂拓扑按需生成局部就近挂载且原位回跳的 `flow-*.html`。 |
+| **产品原型与按需流程图先行** | `/gzdc-sdlc-claude:gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html` 并覆盖同步 Web Server（原功能改动或原功能增加 CRUD 告知用户后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |
 | **需求拆单与 `.WorkTree` 开发** | `/gzdc-sdlc-claude:gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，预检补齐「实施详情」后在项目同级 `../.WorkTree` 按 Task 独立开发、合并回 `{x.y.z}` 并删除 worktree。 |
 | **数据库与部署配置变更** | `/gzdc-sdlc-claude:gzdc-sdlc-db`<br/>`/gzdc-sdlc-claude:gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-claude:gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
@@ -67,7 +67,7 @@
 - **Claude Code**
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QaOps` 版本，避免多角色门禁同时叠加）。
+> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QA-Ops` 版本，避免多角色门禁同时叠加）。
 
 ## 一键安装（无需手工保留源码）
 

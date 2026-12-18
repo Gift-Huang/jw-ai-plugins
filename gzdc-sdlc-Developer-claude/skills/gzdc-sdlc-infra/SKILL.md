@@ -42,10 +42,15 @@ _sdlc/deploy/infra/
 
 ---
 
-## 3. 核心原则与安全红线
+## 3. 核心原则、角色分工与安全红线
 
-1. **按环境弹性启用 `full/delta`**：
+1. **角色职责边界（开发编写 vs Ops 只读执行）**：
+   - 多角色协作下，`_sdlc/deploy/infra/` 下的所有 Dockerfile、Compose、K8s 清单与部署脚本统一由 **`@Developer` 开发与维护**；
+   - **`@QA-Ops` 严禁修改任何部署脚本**（Hook 硬门禁拦截），仅负责在测试环境（`local/`、`dev/`）只读执行部署脚本验证，若部署脚本存在缺陷或环境参数错误，直接出具报告打回给 `@Developer` 修复。
+2. **按环境弹性启用 `full/delta`**：
    - `local/`、`dev/` 等轻量环境直接平铺 `docker-compose.yml` 与脚本即可，不强套 `full/delta`；
    - `prd/`（如生产 K8s 清单）若启用了 `full/` + `delta/{x.y.z}/` 双轨，则与数据库纪律一致：**研发期严禁修改 `full/`**，只改 `delta/{x.y.z}/`（无变更不建空 `.yaml`），正式上线后再合流回 `full/`。
-2. **环境与机密隔离**：严禁跨环境混写连接串；严禁在纳入 Git 的任何脚本或 YAML 中硬编码明文密码、私钥或 API Key（仅提交 `.env.example` 或云端密钥库键名映射）。
-3. **高危动作先审批**：执行 `kubectl delete`、`helm uninstall`、云资源销毁或卷清理前，必须先汇报影响范围并获用户明确批准。
+3. **环境与机密隔离**：严禁跨环境混写连接串；严禁在纳入 Git 的任何脚本或 YAML 中硬编码明文密码、私钥或 API Key（仅提交 `.env.example` 或云端密钥库键名映射）。
+4. **`prd` 生产部署与高危动作必先经用户确认**：
+   - **任何针对 `prd/` 生产环境的部署执行命令，必须先汇报变更影响范围并获得用户显式确认**（`@Developer` 与 `@QA-Ops` 硬门禁禁止执行 `prd` 部署）；
+   - 执行生产/共享集群 `kubectl delete`、`helm uninstall`、云资源销毁或持久化数据卷清理（`docker volume rm / compose down -v`）前，必须获用户明确批准（测试环境常规容器重建 `docker rm -f / rmi` 与 `-n dev/test` Pod 重启可自动执行）。

@@ -43,8 +43,8 @@
 - **`guard-sdlc-paths.py` (`PreToolUse` — 读写、补丁与搜索工具)**：
   - `--mode read`：拦截对 `frozenPaths` 冻结子项目的读取与检索（主工作区与 `../.WorkTree` 内同等生效）；
   - `--mode write`：拦截写入冻结子项目、拦截在含 `_ref.md`（`external_ref` 或 `outline`）目录内双写实体文件、保护内外部 `deploy/**/full/`（首次初始化仅含注释头的占位文件自动免弹窗放行）；
-  - **四角色写隔离（`--role` / `GZDC_SDLC_ROLE`）**：`tech-lead` 禁止写业务源码/单测；`developer` 禁止篡改 `_sdlc/{README.md,manifest.json,design/**}` 及归档/路线图；`qa-ops` 业务源码、`design/`、`deploy/` 全局强制只读（仅允许更新 `sprint*.md` 验收状态）。
+  - **四角色写隔离（`--role` / `GZDC_SDLC_ROLE`）**：`tech-lead` 允许维护 `_sdlc/`、`doc/`、`README*.md` 与 MCP 配置，禁止写业务源码/单测；`developer` 禁止篡改 `_sdlc/{README.md,manifest.json,design/**}` 及归档/路线图；`qa-ops` 业务源码、开发单测、`design/`、`deploy/` 部署脚本全局强制只读（仅允许更新 `sprint*.md` 验收状态及在 `e2e/`、`qa/`、`tests/{e2e,qa}/`、`playwright/`、`test-results/`、`.qa/` 写独立验收测试与报告）。
 - **`guard-dangerous-cmd.py` (`PreToolUse` — `run_shell_command`)**：
   - **仅在已启用 `_sdlc/` 的工作区激活**（非 `_sdlc/` 仓库完全静默放行）；
-  - 拦截 9 类高危命令（`rm -rf`、`kubectl delete`、`helm uninstall`、云资源删除、`DROP`、含免 `TABLE` 的 `TRUNCATE`、Docker 清理、`git reset --hard` / `clean -f` / `push --force`）；
-  - **防主仓与同级 `.WorkTree` Shell 绕过**：结合 `cwd` 与 `walk_up_for_sdlc` 检测 Shell 命令（含跨目录指向 `../.WorkTree/<repo>/<TaskID>/...` 的重定向 `>`、`tee`、`cp`/`mv`、`sed -i`）是否触碰 `frozenPaths`、写入 `full/` 基线或越过当前角色写边界。
+  - **精准命令分级（免误伤自动化）**：自动剥离 `git commit -m` / 单纯 `echo` 中的非执行文本防撞词；放行常规构建缓存清理（`rm -rf dist/build/.next/node_modules/...`、`rm -f`、`../.WorkTree/<repo>/<task>`）、测试容器重建（`docker rm -f / rmi`）、测试命名空间 Pod 重启（`kubectl delete pod -n dev/test/...`）、幂等非表对象删除（`DROP INDEX/VIEW/... IF EXISTS`）及 `.WorkTree` 内 `git clean -fd / reset --hard`；对删根/删源码目录 `rm -rf`、删数据卷 `docker volume rm / compose down -v`、删表 `DROP TABLE/DATABASE/SCHEMA`、`TRUNCATE`、主工作区 `git reset --hard / clean -f` 及 **`_sdlc/deploy/infra/prd` 生产部署执行** 严格拦截（`developer`/`qa-ops` 强推共享分支或执行 `prd` 部署直接硬 `deny`，`solo`/`tech-lead` 强制请用户确认）；
+  - **防主仓与同级 `.WorkTree` Shell 绕过**：结合 `cwd` 与 `walk_up_for_sdlc` 检测 Shell 命令（含跨目录指向 `../.WorkTree/<repo>/<TaskID>/...` 的重定向 `>`、`tee`、`cp`/`mv`、`rm`、`sed -i`）是否触碰 `frozenPaths`、写入 `full/` 基线或越过当前角色写边界。

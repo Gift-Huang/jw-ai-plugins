@@ -41,10 +41,10 @@
       "category": "Developer Tools"
     },
     {
-      "name": "gzdc-sdlc-qaops-codex",
+      "name": "gzdc-sdlc-qa-ops-codex",
       "source": {
         "source": "local",
-        "path": "./gzdc-sdlc-QaOps-codex"
+        "path": "./gzdc-sdlc-QA-Ops-codex"
       },
       "policy": {
         "installation": "AVAILABLE",

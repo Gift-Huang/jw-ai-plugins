@@ -71,11 +71,13 @@ description: >-
      ```
   4. **推送本地开发分支（及 Tag）到远端对应开发分支**：
      - 检查 `git remote`（默认 `origin`）：
-       ```bash
-       git push origin <devBranch>:<devBranch>
-       git push origin {x.y.z}
-       ```
-     - **远端异常处理红线**：若推送失败（网络/权限/冲突），**严禁删除本地 `{x.y.z}` 分支**，必须先报告错误并待推送成功后才可进入下一步；若当前仓库尚未配置任何 `remote`，向用户询问是立即配置 remote 并推送，还是确认仅做本地 Git 归档后再清理本地 `{x.y.z}` 分支。
+       - **已配置远端（如 `origin`）**：
+         ```bash
+         git push origin <devBranch>:<devBranch>
+         git push origin {x.y.z}
+         ```
+         **远端推送异常红线**：若推送失败（网络/权限/冲突），**严禁删除本地 `{x.y.z}` 分支**，必须先报告错误并待推送成功后才可进入下一步。
+       - **未配置任何 `remote`**：自动跳过远端推送步骤（无需停下反问），直接进入下一步完成本地 `{x.y.z}` 分支清理，并在归档报告中注明“当前仓库未配置 Git remote，已完成本地合并与打 Tag”。
   5. **上述合并、打 Tag 与推送全部成功后，删除本地版本号分支 `{x.y.z}`**：
      ```bash
      git branch -d {x.y.z}

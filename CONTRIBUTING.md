@@ -11,7 +11,7 @@
   - **单兵全栈版 (`solo`)**：`gzdc-sdlc-{antigravity,claude,codex,qwen}/`
   - **总控与架构版 (`tech-lead`)**：`gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}/`
   - **实现与自测版 (`developer`)**：`gzdc-sdlc-Developer-{antigravity,claude,codex,qwen}/`
-  - **守门与验证版 (`qa-ops`)**：`gzdc-sdlc-QaOps-{antigravity,claude,codex,qwen}/`
+  - **守门与验证版 (`qa-ops`)**：`gzdc-sdlc-QA-Ops-{antigravity,claude,codex,qwen}/`
   - 以及多插件索引 `.claude-plugin/marketplace.json`（Claude Code）与 `.agents/plugins/marketplace.json`（OpenAI Codex）。
 
 > **重要约定**：请勿直接手工修改任何 `gzdc-sdlc-*` 生成目录下的文件；所有改动请在 `core/gzdc-sdlc/` 或 `scripts/build_targets.py` 中完成并重新执行构建。

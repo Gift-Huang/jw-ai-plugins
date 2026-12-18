@@ -29,8 +29,23 @@ ROLE_ALIASES = {
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
-TECHLEAD_EXTRA_ALLOWED_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
-TECHLEAD_EXTRA_ALLOWED_EXACT = (".gitignore", ".mcp.json", ".agents", ".codex", ".qwen", ".claude")
+TECHLEAD_EXTRA_ALLOWED_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/", "doc/", "docs/")
+TECHLEAD_EXTRA_ALLOWED_EXACT = (
+    ".gitignore",
+    ".mcp.json",
+    ".agents",
+    ".codex",
+    ".qwen",
+    ".claude",
+    "doc",
+    "docs",
+)
+TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
+    r"^(?:README(?:[._-][a-zA-Z0-9_-]+)?|CHANGELOG|AGENTS|CLAUDE)\.md$"
+)
+QAOPS_ALLOWED_QA_PATH_RE = re.compile(
+    r"^(?:(?!_sdlc/)[a-zA-Z0-9._-]+/)?(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?$"
+)
 
 
 def normalize_role(raw: str) -> str:
@@ -97,7 +112,7 @@ def emit_pre_tool_decision(
     """Emit PreToolUse permission response matching the target host's wire protocol.
 
     - `hard_deny=True`: Unconditional hard block across all 4 hosts (role boundary violations,
-      split-brain `_ref.md` writes, or Developer/QaOps tampering with `full/` / frozen paths).
+      split-brain `_ref.md` writes, or Developer/QA-Ops tampering with `full/` / frozen paths).
       Never bypassed by `GZDC_SDLC_ALLOW_PROTECTED=1` or headless `--dangerously-*` / `--yolo` flags.
     - `hard_deny=False`: Confirmable safety gate (`force_ask` on Antigravity, `ask` on Claude/Qwen,
       `deny` on Codex); can be pre-authorized across all 4 hosts via `GZDC_SDLC_ALLOW_PROTECTED=1`.
@@ -202,12 +217,13 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
             or clean.startswith("_sdlc/")
             or clean in TECHLEAD_EXTRA_ALLOWED_EXACT
             or any(clean.startswith(p) for p in TECHLEAD_EXTRA_ALLOWED_PREFIXES)
+            or bool(TECHLEAD_ALLOWED_DOC_BASENAME_RE.match(os.path.basename(clean)))
         ):
             return ""
         return (
-            f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（总控与架构），严禁直接修改业务源码或单元测试文件 `{clean}`。"
-            "请将确定方案锁定至 `sprint{x.y.z}` 第 8 列「实施详情」后 `git push` 派单给 @Developer 执行"
-            "（若属存量老项目首次接入迁移更新路径引用，请确认是否放行）。"
+            f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（总控与架构），严禁直接修改业务源码或单元测试文件 `{clean}`"
+            "（仅允许维护 `_sdlc/` 治理契约与原型、`doc/` 架构文档、`README*.md` 及 MCP 配置）。"
+            "请将确定方案锁定至 `sprint{x.y.z}` 第 8 列「实施详情」后 `git push` 派单给 @Developer 执行。"
         )
 
     if role == "developer":
@@ -233,12 +249,13 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
         return ""
 
     if role == "qa-ops":
-        if ACTIVE_SPRINT_FILE_RE.match(clean):
+        if ACTIVE_SPRINT_FILE_RE.match(clean) or QAOPS_ALLOWED_QA_PATH_RE.match(clean):
             return ""
         return (
-            f"[gzdc-sdlc · QaOps 角色门禁] 当前角色为 @QA-Ops（独立审查与测试验证裁判），严禁直接修改业务源码、原型或部署脚本 `{clean}`"
-            "（仅允许在 `_sdlc/scrum/sprint{x.y.z}.md` 将任务验收状态更新为 `✅ 已完成` 或退回 `🟡 进行中`）。"
-            "发现缺陷请出具二合一验收报告并打回给 @Developer 修复。"
+            f"[gzdc-sdlc · QA-Ops 角色门禁] 当前角色为 @QA-Ops（独立审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署脚本 `{clean}`"
+            "（部署脚本由 @Developer 开发维护，@QA-Ops 仅负责执行并在异常时打回；"
+            "可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 验收状态及独立黑盒验收测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`）。"
+            "发现业务或部署脚本缺陷请出具二合一验收报告并打回给 @Developer 修复。"
         )
 
     return ""
@@ -447,3 +464,16 @@ def inspect_git_repo(root: str) -> dict:
         info["remotes"] = [line.strip() for line in rem_out.splitlines() if line.strip()]
 
     return info
+
+
+def recommend_dev_branch(branches: list[str], current_branch: str = "") -> str:
+    """Recommend the best candidate development base branch from discovered local Git branches."""
+    for preferred in ("dev", "develop"):
+        if preferred in branches:
+            return preferred
+    if current_branch and not re.match(r"^(?:\d+\.\d+\.\d+|task/.+)$", current_branch):
+        return current_branch
+    for fallback in ("main", "master"):
+        if fallback in branches:
+            return fallback
+    return branches[0] if branches else "main"

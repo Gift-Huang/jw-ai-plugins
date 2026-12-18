@@ -1,20 +1,20 @@
-# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.2.2)
+# GZDC SDLC (Developer) — Qwen Code 版 (`gzdc-sdlc-Developer-qwen` · `gzdc-sdlc-developer-qwen` v2.2.3)
 
-面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单元测试编写者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下使用项目同级 `../.WorkTree` 隔离开发各 Task 并合并清理，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
+面向 **1 Human PO + 3 Agents** 团队协作中 **`@Developer`（全栈程序员 + 单测与部署脚本开发者）** 角色的 **Qwen Code** 专用插件：在 `{x.y.z}` 版本分支下使用项目同级 `../.WorkTree` 全自动隔离开发各 Task（含增量 SQL 与部署脚本）并合并清理，提测推进至 `🔵 待验收`，**Hook 硬门禁禁止篡改原型、项目基线与生产环境**。
 
 ---
 
 ## 一、角色职责与硬门禁边界
 
-## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试编写者 · 独立电脑/服务器运行）
+## 当前专属角色章程：`@Developer`（Agent 2 · 实现与自测：全栈程序员 + 单元测试与部署脚本开发者 · 全自动流水线执行）
 
 1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
    - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
    - **开工防卡旧版三步同步**：每次领单或修复打回缺陷前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约。
-   - **本机 `.WorkTree` 隔离开发与弹性链式推送**：`.WorkTree` 仅在你本机可见（其他角色的服务器看不到），每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 开发自测；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，随后默认链式转交验收角色（`@QA-Ops`；群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
+   - **本机 `.WorkTree` 全自动连续开发与链式推送**：`.WorkTree` 仅在你本机可见，每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 连续自主开发自测（编码期零无谓停顿）；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，随后自动链式转交验收角色（`@QA-Ops`；群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
 2. **职责边界与提测红线**：
-   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型，编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 `_sdlc/deploy/infra/{dockerfiles,local,dev}/` 配置；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
-   - **硬门禁禁止**：若发现「实施详情」存在歧义或与代码现状冲突，**严禁自行猜测或篡改契约**，立即暂停并反馈 `@Tech-Lead`；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线及 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。
+   - **你负责**：严格依据活跃 `sprint{x.y.z}` 已经 PO 确认锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型，自主编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/` 增量 SQL 及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线；若 `@QA-Ops` 执行部署脚本异常打回，同样由你修复）；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务状态置为 `🔵 待验收`**。
+   - **硬门禁禁止**：若上游契约本身存在自相矛盾无法实现，暂停反馈 `@Tech-Lead`（严禁篡改契约）；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线、强推共享分支及执行 `prd` 生产部署**；**严禁越权将任务标为 `✅ 已完成` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。
 
 ---
 
@@ -67,7 +67,7 @@
 - **Qwen Code**（`qwen` CLI）
 - **Python 3.9+**（Hook 脚本仅依赖 Python 标准库，零第三方包依赖）
 
-> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QaOps` 版本，避免多角色门禁同时叠加）。
+> **重要提示**：同一个 CLI 实例内请**仅启用一个角色版本**（单兵开发装全能版 `gzdc-sdlc-<cli>`；多 Agent 协作时为不同飞书机器人实例分别安装对应的 `TechLead` / `Developer` / `QA-Ops` 版本，避免多角色门禁同时叠加）。
 
 ## 一键安装（自动拷贝至 `~/.qwen/extensions/`，无需保留临时目录）
 

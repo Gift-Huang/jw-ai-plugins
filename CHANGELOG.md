@@ -5,6 +5,22 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.3] - 2026-12-18
+
+### Added
+- **四端角色越权硬门禁（`hard_deny=True`）与无头上线归档锁（`_sdlc/.archive-lock`）**：
+  - 角色边界越权、`_ref.md` 脑裂双写，以及 `@Developer` / `@QA-Ops` 触碰 `full/` 基线、冻结目录、强推共享分支或执行 `prd` 生产部署在 Antigravity、Claude Code、Codex、Qwen Code 四端均强制硬 `deny`。
+  - `solo` 与 `@Tech-Lead` 获批正式上线执行 `gzdc-sdlc-archive` 合流 `full/` 时，支持临时写入匹配当前版本号的 `_sdlc/.archive-lock` 免弹窗合流并在合流后即刻删除。
+- **HTML 原型预览 Web Server（`designPreview`）前置询问与自动覆盖同步**：
+  - 初始化及会话启动未配置 `designPreview` 时前置询问用户（支持 `remote` 远程 IP+目录、`local` 本机目录或 `none`），每次原型产出后自动覆盖拷贝至 `<WebServer目录>/<subproject>/`，确保多端/飞书协作下人类 PO 随时可在线预览原型。
+
+### Changed
+- **分角色人机把关与全自动研发/验收流水线调优**：
+  - **`@Tech-Lead` 架构文档放行与前置对齐强化**：新增允许维护 `doc/**`、`docs/**`、`README*.md`、`CHANGELOG.md`、`AGENTS.md`、`CLAUDE.md`；Git 基准分支检测自动给出推荐分支（优先 `dev`/`develop`）请用户确认；拟定的技术方案与实施方案必须先给 PO 确认防返工；HTML 原型对「原功能改动或原功能内新增常规 CRUD」做完同步并告知用户预览地址后直接往下推进，对「新增独立页面 / 大改版 / 复杂 `flow-*.html`」等待用户确认。
+  - **`@Developer` 与 `@QA-Ops` 职责定界与自动化松绑**：明确 `_sdlc/deploy/infra/` 部署脚本由 `@Developer` 开发维护，`@QA-Ops` 严格只读执行部署脚本（部署脚本缺陷一并打回 `@Developer` 修复）；为 `@QA-Ops` 放行独立黑盒验收测试与报告目录（`e2e/`、`qa/`、`tests/{e2e,qa}/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`）；`gzdc-sdlc-archive` 在未配置 `git remote` 时自动完成本地归档收口。
+  - **`guard-dangerous-cmd.py` 高危命令精准分级与 `prd` 生产部署强制确认**：自动剥离 `-m` / 非管道 `echo` 文本参数防撞词误报；放行常规构建缓存目录 `rm -rf`、单文件 `rm -f`、`../.WorkTree/<repo>/<task>` 清理、常规容器重建 `docker rm -f / rmi`、测试命名空间 `kubectl delete pod -n dev/test/...`、幂等 `DROP INDEX/VIEW/... IF EXISTS` 及 `.WorkTree` 内 `git clean -fd / reset --hard`；对 `prd` 生产环境部署执行全局要求用户显式确认（对 `@Developer` / `@QA-Ops` 硬 `deny`）。
+  - **`QA-Ops` 角色命名全局统一**：将原 `gzdc-sdlc-QaOps-{antigravity,claude,codex,qwen}` 目录、清单 ID（`gzdc-sdlc-qa-ops-*`）、显示名称 `GZDC SDLC (QA-Ops)` 与门禁提示统一规范为 `QA-Ops` / `qa-ops`（保留环境变量 `qaops` 别名兼容），并修复 Antigravity 子智能体 `tools` 清单声明。
+
 ## [2.2.2] - 2026-12-17
 
 ### Added

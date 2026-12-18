@@ -239,7 +239,7 @@ def main() -> None:
             )
             return
 
-        # 3. Role-based write isolation (TechLead / Developer / QaOps separation of duties -> unconditional hard deny)
+        # 3. Role-based write isolation (TechLead / Developer / QA-Ops separation of duties -> unconditional hard deny)
         role_reason = check_role_write_restriction(role, rel_posix)
         if role_reason:
             emit_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
