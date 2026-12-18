@@ -29,14 +29,12 @@ ROLE_ALIASES = {
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
-TECHLEAD_EXTRA_ALLOWED_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/", "doc/", "docs/")
+WORKSPACE_CLI_CONFIG_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
+WORKSPACE_CLI_CONFIG_EXACT = (".mcp.json", ".agents", ".codex", ".qwen", ".claude")
+TECHLEAD_EXTRA_ALLOWED_PREFIXES = (*WORKSPACE_CLI_CONFIG_PREFIXES, "doc/", "docs/")
 TECHLEAD_EXTRA_ALLOWED_EXACT = (
     ".gitignore",
-    ".mcp.json",
-    ".agents",
-    ".codex",
-    ".qwen",
-    ".claude",
+    *WORKSPACE_CLI_CONFIG_EXACT,
     "doc",
     "docs",
 )
@@ -45,6 +43,10 @@ TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
 )
 QAOPS_ALLOWED_QA_PATH_RE = re.compile(
     r"^(?:(?!_sdlc/)[a-zA-Z0-9._-]+/)?(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?$"
+)
+PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.[^/]+\.md$")
+PROTECTED_HOOK_TAMPER_RE = re.compile(
+    r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py))$"
 )
 
 
@@ -211,6 +213,16 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
     if not clean or clean == ".":
         return ""
 
+    if PROTECTED_ROLE_ANCHOR_RE.match(clean):
+        return (
+            f"[gzdc-sdlc · 角色锚点保护] 当前角色 `{role}` 严禁修改由平台托管的角色身份锚点文件 `{clean}`。"
+        )
+
+    if PROTECTED_HOOK_TAMPER_RE.match(clean):
+        return (
+            f"[gzdc-sdlc · 门禁防篡改保护] 当前角色 `{role}` 严禁修改安全门禁配置或插件脚本 `{clean}`。"
+        )
+
     if role == "tech-lead":
         if (
             clean == "_sdlc"
@@ -249,12 +261,17 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
         return ""
 
     if role == "qa-ops":
-        if ACTIVE_SPRINT_FILE_RE.match(clean) or QAOPS_ALLOWED_QA_PATH_RE.match(clean):
+        if (
+            ACTIVE_SPRINT_FILE_RE.match(clean)
+            or QAOPS_ALLOWED_QA_PATH_RE.match(clean)
+            or clean in WORKSPACE_CLI_CONFIG_EXACT
+            or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
+        ):
             return ""
         return (
             f"[gzdc-sdlc · QA-Ops 角色门禁] 当前角色为 @QA-Ops（独立审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署脚本 `{clean}`"
             "（部署脚本由 @Developer 开发维护，@QA-Ops 仅负责执行并在异常时打回；"
-            "可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 验收状态及独立黑盒验收测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`）。"
+            "可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 验收状态、独立黑盒验收测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
             "发现业务或部署脚本缺陷请出具二合一验收报告并打回给 @Developer 修复。"
         )
 

@@ -66,7 +66,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-TechLead-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.3 · @Tech-Lead 总控与架构版 · tech-lead）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.4 · @Tech-Lead 总控与架构版 · tech-lead）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标

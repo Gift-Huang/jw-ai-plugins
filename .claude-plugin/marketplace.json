@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "jw-ai-plugins",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "Multi-subproject SDLC governance and role-isolated (Solo / TechLead / Developer / QA-Ops) plugins for Claude Code.",
   "owner": {
     "name": "jackyaiwu"
@@ -9,25 +9,25 @@
   "plugins": [
     {
       "name": "gzdc-sdlc-claude",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "description": "Ultra-lean multi-subproject SDLC workflow plugin (Solo full-stack mode) governing _sdlc/README.md and 3 core folders: scrum/ (8-column 4-type 6-state Task-First sprints via local markdown or Outline MCP, plus /gzdc-sdlc-claude:gzdc-sdlc-migrate-outline), design/ (baseline-complete offline HTML prototypes with graded confirmation and default-exempt, contextually-linked flow-*.html), and deploy/ (db/ + infra/ by environment with full/delta baselines and _ref.md external references).",
       "source": "./gzdc-sdlc-claude"
     },
     {
       "name": "gzdc-sdlc-techlead-claude",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: confirms Git devBranch & clarifies requirements with PO, cuts Sprint {x.y.z} branch, authors _sdlc/design/ offline HTML prototypes (with graded confirmation), locks concrete 8-column 4-type Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree or editing business source code.",
       "source": "./gzdc-sdlc-TechLead-claude"
     },
     {
       "name": "gzdc-sdlc-developer-claude",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 3-Agent teams: pulls locked Sprint {x.y.z} task contracts, develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🔵 待验收' for @QA-Ops — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
       "source": "./gzdc-sdlc-Developer-claude"
     },
     {
       "name": "gzdc-sdlc-qa-ops-claude",
-      "version": "2.2.3",
+      "version": "2.2.4",
       "description": "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls Sprint {x.y.z} candidate commits, audits git diff (devBranch...{x.y.z}) independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files.",
       "source": "./gzdc-sdlc-QA-Ops-claude"
     }

@@ -32,7 +32,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.2.3"
+PLUGIN_VERSION = "2.2.4"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -177,7 +177,7 @@ ROLE_CONFIGS: dict[str, dict] = {
    - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化；多角色跨服务器协作通过远端 `origin` 接力。
    - **验收前防卡旧版三步同步**：每次审查与部署测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取 `@Developer` 已合并推送的最新提测提交；更新 `sprint{x.y.z}` 验收状态后（本地 Scrum 模式下），在 `{x.y.z}` 执行 **`git add` + `git commit` + `git push origin {x.y.z}`**，再输出二合一验收报告。
 2. **运动员 / 裁判员绝对物理隔离**：
-   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、**只读执行** `@Developer` 开发的 `_sdlc/deploy/infra/dev/`（或 `local/`）部署脚本完成测试环境容器重建与真实接口/功能/回归验证（允许在独立黑盒验收测试与报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或 `/tmp/` 编写自动化验收脚本与保存实测报告）；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（业务代码或**部署脚本**存在缺陷均退回 `🟡 进行中` 打回给 `@Developer` 修复），并输出**「Code Review + 测试环境实测二合一验收报告」**（默认弹性链式：打回时直连开发角色修复，连续 ≥2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO；通过时通知 `@Tech-Lead` 汇总或提请 PO 终验）。
+   - **你负责**：调用 `gzdc-sdlc-qa` 以全新独立视角挑刺审查代码差异（`git diff <devBranch>...{x.y.z}`，配合 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）、**只读执行** `@Developer` 开发的 `_sdlc/deploy/infra/dev/`（或 `local/`）部署脚本完成测试环境容器重建与真实接口/功能/回归验证（允许在独立黑盒验收测试与报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/` 编写自动化验收脚本与保存实测报告，以及在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 自助配置所需的 MCP / Skill / 本地 Rule）；验收通过将任务由 `🔵 待验收` 更新为 `✅ 已完成`（业务代码或**部署脚本**存在缺陷均退回 `🟡 进行中` 打回给 `@Developer` 修复），并输出**「Code Review + 测试环境实测二合一验收报告」**（默认弹性链式：打回时直连开发角色修复，连续 ≥2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO；通过时通知 `@Tech-Lead` 汇总或提请 PO 终验）。
    - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制拦截对任何业务源码、开发侧单元测试、`_sdlc/design/` 原型及 `_sdlc/deploy/` 部署/数据库脚本的修改操作**（部署脚本是 `@Developer` 开发，Ops 仅负责执行，有问题必须打回 `@Developer`）；**严禁强推共享分支及执行 `prd` 生产环境部署命令**。""",
         "readme_intro": "面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署执行员）** 角色的 **{host_display}** 专用插件：全自动拉取 `{{x.y.z}}` 待测分支执行独立 `git diff` 审查、只读执行测试服部署脚本与 E2E 自动化验收并出具二合一报告，**Hook 全局锁定业务代码、开发单测与部署脚本只读，杜绝裁判下场改代码或改部署脚本**。",
     },

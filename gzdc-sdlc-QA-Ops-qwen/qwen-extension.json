@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-qa-ops-qwen",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "Role-isolated @QA-Ops (Code Reviewer + QA Engineer + Test Env Deployer) SDLC plugin for 1-PO + 3-Agent teams: pulls Sprint {x.y.z} candidate commits, audits git diff (devBranch...{x.y.z}) independently, deploys to dev/local test environments for live functional/API/regression verification, transitions '🔵 待验收' to '✅ 已完成' (or bounces back to '🟡 进行中'), and emits a 2-in-1 Acceptance Report — strictly read-only on all business code and design/deploy files.",
   "hooks": {
     "SessionStart": [

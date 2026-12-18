@@ -15,7 +15,7 @@ description: >-
 
 > **运动员 / 裁判员绝对隔离红线**：
 > 1. 验收期间**严禁修改任何业务源码、开发侧单元测试、`_sdlc/design/` 原型或 `_sdlc/deploy/` 部署/数据库脚本**（部署脚本由 `@Developer` 开发，`@QA-Ops` 仅只读执行；无论业务代码还是部署脚本有问题，一律记录复现步骤与定位打回给 `@Developer` 修复，绝不替开发顺手改代码或改部署脚本）。
-> 2. **独立自动化验收测试目录**：如需编写/沉淀黑盒接口测试、E2E 回归脚本或落盘实测报告，仅允许写入独立 QA 目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或系统 `/tmp/`）。
+> 2. **独立自动化验收测试目录与本机 CLI 配置**：如需编写/沉淀黑盒接口测试、E2E 回归脚本或落盘实测报告，仅允许写入独立 QA 目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或系统 `/tmp/`）；同时支持在本机 Workspace CLI 隐藏目录（`.agents/`、`.codex/`、`.qwen/`、`.claude/`）自助配置 MCP / Skill / 本地 Rule（严禁修改门禁 `hooks.json` 与插件脚本自身）。
 > 3. **严禁触碰 `prd` 生产环境部署**（生产部署必须经用户显式确认，且对 `@QA-Ops` 硬门禁拦截）或执行删库/删持久化数据卷等破坏性命令。
 
 ---

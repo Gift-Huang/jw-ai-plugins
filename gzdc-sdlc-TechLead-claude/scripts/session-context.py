@@ -38,7 +38,7 @@ ROLE_BANNERS = {
     "qa-ops": (
         "当前角色模式：`@QA-Ops`（守门与验证裁判 · 全自动审查与测试服实测）—— 验收前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取最新 `origin/{x.y.z}`；"
         "以独立视角审查 `git diff`（对比 `devBranch...{x.y.z}`）并**只读执行** `@Developer` 编写的 `deploy/infra/dev/`（或 `local/`）部署脚本完成测试环境实测"
-        "（允许在独立黑盒测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`test-results/`、`.qa/` 或 `/tmp/` 编写自动化验收脚本与落盘结果；"
+        "（允许在独立黑盒测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`test-results/`、`.qa/`、`/tmp/` 编写自动化验收脚本与落盘结果，以及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 MCP/Skill/本地 Rule；"
         "硬门禁全局 `deny` 建 `.WorkTree`、修改任何业务代码/开发单测/原型/**部署脚本**及触碰 `prd` 生产部署——若部署脚本有问题一并打回 `@Developer` 修复）；"
         "验收通过将 `🔵 待验收` 更新为 `✅ 已完成`（未通过退回 `🟡 进行中` 直连打回 `@Developer`），同步 `git push origin {x.y.z}`（或更新 Outline）并输出二合一验收报告。"
     ),

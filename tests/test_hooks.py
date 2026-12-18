@@ -681,7 +681,7 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
 
     def test_qa_ops_role_strict_readonly_except_active_sprint_qa_dirs_and_tmp(self) -> None:
         qa_dir = REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"
-        # Allowed: updating active sprint1.0.0.md acceptance status, standalone black-box QA/E2E dirs, & /tmp scratch
+        # Allowed: updating active sprint1.0.0.md acceptance status, standalone black-box QA/E2E dirs, workspace CLI configs, & /tmp scratch
         for allowed_rel in (
             "_sdlc/scrum/sprint1.0.0.md",
             "e2e/login.spec.ts",
@@ -689,6 +689,13 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             "web/playwright/checkout.spec.ts",
             "test-results/summary.json",
             ".qa/execution.log",
+            ".agents/mcp_config.json",
+            ".agents/skills/ssh-smoke/SKILL.md",
+            ".agents/rules/local-test-env.md",
+            ".codex/config.toml",
+            ".qwen/settings.json",
+            ".claude/settings.json",
+            ".mcp.json",
         ):
             patch = f"*** Begin Patch\n*** Update File: {allowed_rel}\n@@\n+ok\n*** End Patch\n"
             res_ok = run_hook(
@@ -731,6 +738,33 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 f"QA-Ops must block {blocked_rel}",
             )
             self.assertIn("QA-Ops 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+
+        # Anti-tamper hard block: non-solo roles cannot modify .role.*.md, hooks.json, or gzdc-sdlc* plugin scripts
+        for role_slug, role_dir in (
+            ("qa-ops", REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"),
+            ("developer", REPO_ROOT / "gzdc-sdlc-Developer-codex"),
+            ("tech-lead", REPO_ROOT / "gzdc-sdlc-TechLead-codex"),
+        ):
+            for tamper_rel in (
+                ".role.qa-ops.md",
+                ".codex/hooks.json",
+                ".agents/plugins/gzdc-sdlc-qa-ops-antigravity/hooks.json",
+                ".agents/plugins/gzdc-sdlc-qa-ops-antigravity/scripts/guard-sdlc-paths.py",
+                ".qwen/extensions/gzdc-sdlc-qa-ops-qwen/qwen-extension.json",
+            ):
+                patch = f"*** Begin Patch\n*** Update File: {tamper_rel}\n@@\n+bypass\n*** End Patch\n"
+                res_tamper = run_hook(
+                    role_dir,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                    ["--host", "codex", "--role", role_slug, "--mode", "write"],
+                    env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                )
+                self.assertEqual(
+                    res_tamper["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"{role_slug} must hard-deny tampering with {tamper_rel}",
+                )
 
     def test_env_var_role_override_works_on_solo_package(self) -> None:
         # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa-ops hard-denies business code edits
