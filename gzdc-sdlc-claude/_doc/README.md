@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Claude Code)  
 **插件标识**：`gzdc-sdlc-claude`（清单名：`gzdc-sdlc-claude`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.2.3`
+**当前版本**：`2.2.4`
 
 ---
 

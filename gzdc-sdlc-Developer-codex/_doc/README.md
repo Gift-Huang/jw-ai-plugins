@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Developer) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-Developer-codex`（清单名：`gzdc-sdlc-developer-codex`）  
 **角色模式**：`developer`（@Developer 实现与自测版 · developer）  
-**当前版本**：`2.2.3`
+**当前版本**：`2.2.4`
 
 ---
 

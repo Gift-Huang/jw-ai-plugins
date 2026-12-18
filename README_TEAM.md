@@ -19,7 +19,7 @@
 | **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、终验测试环境效果、批准合并主干与正式上线 |
 | **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **禁止修改业务源码与单元测试**（允许写 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责向 PO 推荐确认 `devBranch`、技术/实施方案与新页面原型后派单） |
 | **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 已完成` |
-| **`@QA-Ops`**<br/>`QA-Ops` 插件 | Code Reviewer + 测试工程师 + 测试服部署执行员 | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署脚本（含 Shell 重定向/`sed -i`）全局强制只读**（部署脚本由 `@Developer` 开发，Ops 仅执行并在有问题时打回；仅允许更新 `sprint*.md` 状态及在 `e2e/`/`qa/`/`test-results/` 写独立验收测试与报告）；禁止触碰 `prd` 生产部署 |
+| **`@QA-Ops`**<br/>`QA-Ops` 插件 | Code Reviewer + 测试工程师 + 测试服部署执行员 | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署脚本（含 Shell 重定向/`sed -i`）全局强制只读**（部署脚本由 `@Developer` 开发，Ops 仅执行并在有问题时打回；仅允许更新 `sprint*.md` 状态、在 `e2e/`/`qa/`/`test-results/` 写独立验收测试与报告及在项目级 CLI 配置目录装配所需 MCP/Skill/Rule；全角色硬拦截篡改 `.role.*.md` 与 `hooks.json`/`gzdc-sdlc*` 门禁脚本）；禁止触碰 `prd` 生产部署 |
 
 ### 12 个团队角色插件目录索引
 

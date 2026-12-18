@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (TechLead) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-TechLead-codex`（清单名：`gzdc-sdlc-techlead-codex`）  
 **角色模式**：`tech-lead`（@Tech-Lead 总控与架构版 · tech-lead）  
-**当前版本**：`2.2.3`
+**当前版本**：`2.2.4`
 
 ---
 

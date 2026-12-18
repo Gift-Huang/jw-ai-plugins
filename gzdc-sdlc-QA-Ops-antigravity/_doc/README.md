@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (QA-Ops) (Antigravity)  
 **插件标识**：`gzdc-sdlc-QA-Ops-antigravity`（清单名：`gzdc-sdlc-qa-ops-antigravity`）  
 **角色模式**：`qa-ops`（@QA-Ops 守门与验证版 · qa-ops）  
-**当前版本**：`2.2.3`
+**当前版本**：`2.2.4`
 
 ---
 

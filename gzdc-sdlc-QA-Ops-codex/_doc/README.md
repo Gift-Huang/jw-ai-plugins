@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (QA-Ops) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-QA-Ops-codex`（清单名：`gzdc-sdlc-qa-ops-codex`）  
 **角色模式**：`qa-ops`（@QA-Ops 守门与验证版 · qa-ops）  
-**当前版本**：`2.2.3`
+**当前版本**：`2.2.4`
 
 ---
 
