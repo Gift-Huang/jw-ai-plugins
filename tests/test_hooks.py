@@ -1226,6 +1226,127 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                     f"Missed sibling .WorkTree shell bypass: {cmd}",
                 )
 
+    def test_worktree_shell_var_cleanup_and_role_worktree_gates(self) -> None:
+        dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-Ops-antigravity"
+
+        manifest = {
+            "currentVersion": "1.0.3",
+            "activeSubprojects": ["server", "web"],
+            "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+            "frozenPaths": ["legacy-app/"],
+            "git": {"enabled": True, "devBranch": "develop", "worktreeRoot": "../.custom-worktrees"},
+        }
+        with tempfile.TemporaryDirectory() as parent_tmp:
+            parent = Path(parent_tmp)
+            main_repo = create_sdlc_repo(parent / "my-app", manifest=manifest)
+            wt_repo = create_sdlc_repo(
+                parent / ".custom-worktrees" / "my-app" / "PRJ-S1.0.3-003",
+                manifest=manifest,
+            )
+
+            # 1. `solo` & `developer` compound cleanup using shell variables ($WT / ${WT}) + custom worktreeRoot -> ZERO prompt
+            compound_cleanup_cmds = [
+                (
+                    f'WT="{wt_repo}"\n'
+                    f'MAIN="{main_repo}"\n'
+                    'rm -f "$WT/web/node_modules"\n'
+                    'rm -rf "$WT/web/dist" "${WT}/server/.venv"\n'
+                    'cd "$WT" && git reset --hard && git clean -fd && rm -rf server/src/old_module\n'
+                    'cd "$MAIN" && git merge --no-ff "task/PRJ-S1.0.3-003" -m "feat: merge"\n'
+                    'git worktree remove "$WT" && git branch -d "task/PRJ-S1.0.3-003"'
+                ),
+                f'WT="{wt_repo}" && rm -rf "$WT" && rm -rf "{parent / ".custom-worktrees" / "my-app"}"',
+            ]
+            for cmd in compound_cleanup_cmds:
+                res_solo = run_hook(
+                    AGY_DIR,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                    ["--host", "antigravity", "--role", "solo"],
+                )
+                self.assertEqual(res_solo["decision"], "allow", f"Solo asked on worktree var cleanup: {cmd}")
+
+                res_dev = run_hook(
+                    dev_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "codex", "--role", "developer"],
+                )
+                self.assertEqual(res_dev, {}, f"Developer Codex blocked worktree var cleanup: {cmd}")
+
+            # 2. Tainted / dynamic / conditionally reassigned variables must STILL be gated (never bypassed!)
+            tainted_cmds = [
+                'WT="$UNKNOWN_ENV_PATH" && rm -rf "$WT"',
+                'WT="$(pwd)" && rm -rf "$WT"',
+                'WT="$DYN"; if [ -z "$WT" ]; then WT="/tmp/safe_dir"; fi; rm -rf "$WT"',
+                f'WT="{wt_repo}" && rm -rf "$WT/_sdlc"',
+            ]
+            for cmd in tainted_cmds:
+                res_tainted = run_hook(
+                    AGY_DIR,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                    ["--host", "antigravity", "--role", "solo"],
+                )
+                self.assertEqual(
+                    res_tainted["decision"],
+                    "force_ask",
+                    f"Tainted or _sdlc rm inside worktree bypassed confirmation: {cmd}",
+                )
+
+            # 3. Variable indirection into `full/` or frozenPaths inside worktree -> HARD DENY for Developer
+            dev_var_bypasses = [
+                f'WT="{wt_repo}" && echo "-- hack" >> "$WT/_sdlc/deploy/db/main/full/full_01_DDL.sql"',
+                f'WT="{wt_repo}" && rm -rf "$WT/legacy-app"',
+            ]
+            for cmd in dev_var_bypasses:
+                res_dev_deny = run_hook(
+                    dev_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(main_repo), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                    ["--host", "codex", "--role", "developer"],
+                )
+                self.assertEqual(
+                    res_dev_deny["hookSpecificOutput"]["permissionDecision"],
+                    "deny",
+                    f"Developer variable indirection bypass missed: {cmd}",
+                )
+
+            # 4. `@Tech-Lead` & `@QA-Ops`: `git worktree list` allowed, `git worktree add/remove` and writing into non-existent worktree -> HARD DENY
+            for role_name, plugin_dir in (("tech-lead", tl_agy), ("qa-ops", qa_agy)):
+                res_list = run_hook(
+                    plugin_dir,
+                    "guard-dangerous-cmd.py",
+                    {
+                        "cwd": str(main_repo),
+                        "toolCall": {"name": "run_command", "args": {"CommandLine": "git worktree list"}},
+                    },
+                    ["--host", "antigravity", "--role", role_name],
+                )
+                self.assertEqual(res_list["decision"], "allow")
+
+                for forbidden_cmd in (
+                    'git worktree add -b "task/T2" "../.custom-worktrees/my-app/T2" "1.0.3"',
+                    f'git worktree remove "{wt_repo}"',
+                    'WT="../.custom-worktrees/my-app/NOT-CREATED-YET" && echo "x" > "$WT/server/app.py"',
+                ):
+                    res_forbidden = run_hook(
+                        plugin_dir,
+                        "guard-dangerous-cmd.py",
+                        {
+                            "cwd": str(main_repo),
+                            "toolCall": {"name": "run_command", "args": {"CommandLine": forbidden_cmd}},
+                        },
+                        ["--host", "antigravity", "--role", role_name],
+                    )
+                    self.assertEqual(
+                        res_forbidden["decision"],
+                        "deny",
+                        f"{role_name} should be hard-denied on: {forbidden_cmd}",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

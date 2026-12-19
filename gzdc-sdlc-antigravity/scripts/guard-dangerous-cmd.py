@@ -15,6 +15,7 @@ from _sdlc_utils import (
     extract_tool_invocation,
     find_all_sdlc_roots,
     get_base_dir,
+    get_configured_worktree_roots,
     get_frozen_patterns,
     get_protected_full_patterns,
     has_active_archive_lock,
@@ -22,6 +23,7 @@ from _sdlc_utils import (
     matches_sdlc_pattern,
     resolve_host,
     resolve_role,
+    split_worktree_path,
     strip_leading_dot_slash,
     walk_up_for_sdlc,
 )
@@ -555,6 +557,284 @@ def sanitize_cmd_for_pattern_scan(cmd: str) -> str:
     return "".join(rebuilt)
 
 
+_SHELL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BRACED_SIMPLE_VAR_RE = re.compile(r"^\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_BARE_SIMPLE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)")
+_CONTROL_OPEN_WORDS = frozenset({"if", "case", "while", "until"})
+_CONTROL_BRANCH_WORDS = frozenset({"then", "elif", "else", "do"})
+_CONTROL_CLOSE_WORDS = frozenset({"fi", "esac", "done"})
+
+
+def split_pipeline_list_with_seps(cmd: str) -> list[tuple[str, str]]:
+    """Split shell command on unquoted `&&`, `||`, `;`, or newline, preserving `(segment, trailing_sep)`."""
+    items: list[tuple[str, str]] = []
+    buf: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(cmd)
+
+    while i < n:
+        ch = cmd[i]
+        if in_sq:
+            buf.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(cmd[i + 1])
+            i += 2
+            continue
+
+        if in_dq:
+            buf.append(ch)
+            if ch == '"':
+                in_dq = False
+            i += 1
+            continue
+
+        if ch == "'":
+            in_sq = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_dq = True
+            buf.append(ch)
+            i += 1
+            continue
+
+        if cmd.startswith("&&", i) or cmd.startswith("||", i):
+            sep = cmd[i : i + 2]
+            items.append(("".join(buf), sep))
+            buf = []
+            i += 2
+            continue
+        if ch in (";", "\n"):
+            items.append(("".join(buf), ch))
+            buf = []
+            i += 1
+            continue
+
+        buf.append(ch)
+        i += 1
+
+    if buf:
+        items.append(("".join(buf), ""))
+    return items
+
+
+def expand_vars_in_shell_text(text: str, var_map: dict[str, str]) -> str:
+    """Expand known static `$VAR` / `${VAR}` outside single quotes while preserving shell quoting."""
+    if not var_map or "$" not in text:
+        return text
+
+    out: list[str] = []
+    in_sq = False
+    in_dq = False
+    i = 0
+    n = len(text)
+
+    def format_val(val: str, quoted: bool) -> str:
+        if quoted:
+            return (
+                val.replace("\\", "\\\\")
+                .replace('"', '\\"')
+                .replace("$", "\\$")
+                .replace("`", "\\`")
+            )
+        if any(c.isspace() for c in val) and not any(c in val for c in "*?["):
+            escaped = (
+                val.replace("\\", "\\\\")
+                .replace('"', '\\"')
+                .replace("$", "\\$")
+                .replace("`", "\\`")
+            )
+            return f'"{escaped}"'
+        return val
+
+    while i < n:
+        ch = text[i]
+        if in_sq:
+            out.append(ch)
+            if ch == "'":
+                in_sq = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            out.append(ch)
+            out.append(text[i + 1])
+            i += 2
+            continue
+
+        if ch == "'" and not in_dq:
+            in_sq = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == '"':
+            in_dq = not in_dq
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "$" and i + 1 < n:
+            tail = text[i + 1 :]
+            bm = _BRACED_SIMPLE_VAR_RE.match(tail)
+            if bm:
+                vname = bm.group(1)
+                if vname in var_map:
+                    out.append(format_val(var_map[vname], in_dq))
+                    i += 1 + len(bm.group(0))
+                    continue
+            sm = _BARE_SIMPLE_VAR_RE.match(tail)
+            if sm:
+                vname = sm.group(1)
+                if vname in var_map:
+                    out.append(format_val(var_map[vname], in_dq))
+                    i += 1 + len(vname)
+                    continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def expand_static_shell_vars(cmd: str) -> str:
+    """Resolve unambiguous top-level static variable assignments (`WT=...` -> `"$WT"` / `"${WT}"`).
+
+    Uses strict single-assignment (SSA) tracking: any variable assigned dynamic expressions (`$(...)`,
+    backticks, unknown `$VAR`), reassigned to a different value, or modified inside conditional/loop
+    branches (`if`/`else`/`||`/`for`/`read`/`unset`) is permanently tainted and left unexpanded.
+    """
+    if "$" not in cmd or "=" not in cmd:
+        return cmd
+
+    var_map: dict[str, str] = {}
+    tainted: set[str] = set()
+    branch_depth = 0
+    prev_sep = ""
+    rebuilt: list[str] = []
+
+    for seg, sep in split_pipeline_list_with_seps(cmd):
+        expanded_seg = expand_vars_in_shell_text(seg, var_map)
+        rebuilt.append(expanded_seg)
+        rebuilt.append(sep)
+
+        seg_is_conditional = prev_sep == "||"
+        prev_sep = sep
+
+        stripped = expanded_seg.strip()
+        if not stripped:
+            continue
+
+        # Assignments inside pipelines run in subshells or depend on stdin; taint any LHS names
+        if len(split_pipe_stages(expanded_seg)) > 1:
+            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+                vname = m.group(1)
+                tainted.add(vname)
+                var_map.pop(vname, None)
+            continue
+
+        try:
+            tokens = shlex.split(stripped, posix=True)
+        except Exception:
+            for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=", stripped):
+                vname = m.group(1)
+                tainted.add(vname)
+                var_map.pop(vname, None)
+            continue
+
+        t_idx = 0
+        while t_idx < len(tokens):
+            kw = tokens[t_idx]
+            if kw in _CONTROL_OPEN_WORDS:
+                branch_depth += 1
+                seg_is_conditional = True
+                t_idx += 1
+                continue
+            if kw in _CONTROL_BRANCH_WORDS:
+                seg_is_conditional = True
+                t_idx += 1
+                continue
+            if kw in _CONTROL_CLOSE_WORDS:
+                branch_depth = max(0, branch_depth - 1)
+                t_idx += 1
+                continue
+            if kw in ("for", "select"):
+                branch_depth += 1
+                seg_is_conditional = True
+                if t_idx + 1 < len(tokens) and _SHELL_IDENT_RE.match(tokens[t_idx + 1]):
+                    loop_var = tokens[t_idx + 1]
+                    tainted.add(loop_var)
+                    var_map.pop(loop_var, None)
+                t_idx = len(tokens)
+                break
+            break
+
+        rem = tokens[t_idx:]
+        if not rem:
+            continue
+
+        first_verb = os.path.basename(rem[0])
+        if first_verb in ("eval", "source", "."):
+            tainted.update(var_map.keys())
+            var_map.clear()
+            continue
+
+        if first_verb in ("unset", "read"):
+            for arg in rem[1:]:
+                if not arg.startswith("-") and _SHELL_IDENT_RE.match(arg):
+                    tainted.add(arg)
+                    var_map.pop(arg, None)
+            continue
+
+        assign_tokens = rem
+        if first_verb in ("export", "local", "readonly"):
+            non_flag_assigns = [a for a in rem[1:] if not a.startswith("-")]
+            if not non_flag_assigns:
+                continue
+            assign_tokens = non_flag_assigns
+
+        # Only record standalone assignment statements (`A=1 B=2` or `export A=1`), not per-command env prefixes
+        if all("=" in tok and not tok.startswith("-") for tok in assign_tokens):
+            parsed_pairs: list[tuple[str, str]] = []
+            all_valid_idents = True
+            for tok in assign_tokens:
+                k, v = tok.split("=", 1)
+                if not _SHELL_IDENT_RE.match(k):
+                    all_valid_idents = False
+                    break
+                parsed_pairs.append((k, v))
+
+            if all_valid_idents:
+                for k, v in parsed_pairs:
+                    is_safe_static = (
+                        "$" not in v
+                        and "`" not in v
+                        and not any(c in v for c in ";|&<>\r\n")
+                    )
+                    if (
+                        branch_depth > 0
+                        or seg_is_conditional
+                        or not is_safe_static
+                        or k in tainted
+                        or (k in var_map and var_map[k] != v)
+                    ):
+                        tainted.add(k)
+                        var_map.pop(k, None)
+                    else:
+                        var_map[k] = v
+
+    return "".join(rebuilt)
+
+
 def resolve_cd_dir(current_cwd: str, target_dir: str) -> str:
     if not target_dir or target_dir == "-":
         return current_cwd
@@ -777,11 +1057,17 @@ def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> li
     return targets
 
 
-def resolve_sdlc_target(roots: list[str], base_dir: str, raw_path: str) -> tuple[str, bool, str]:
+def resolve_sdlc_target(
+    roots: list[str],
+    base_dir: str,
+    raw_path: str,
+    wt_roots: list[str] | None = None,
+) -> tuple[str, bool, str]:
     """Resolve raw_path to (matched_sdlc_root, is_inside_an_sdlc_root, rel_posix).
 
     Also detects sibling worktrees (e.g. ../.WorkTree/<repo>/<TaskID>/...) via walk_up_for_sdlc
-    so shell commands launched from the main repo cannot bypass frozenPaths, full/, or role gates inside worktrees.
+    and configured `worktreeRoot` prefixes (even before `_sdlc/` exists on disk inside the worktree)
+    so shell commands launched from the main repo cannot bypass frozenPaths, full/, or role gates.
     """
     if not raw_path or raw_path.startswith("/dev/"):
         return "", False, ""
@@ -805,6 +1091,20 @@ def resolve_sdlc_target(roots: list[str], base_dir: str, raw_path: str) -> tuple
             if abs_posix.startswith(wt_norm):
                 return wt_root, True, abs_posix[len(wt_norm) :]
 
+        wt_info = split_worktree_path(abs_posix, wt_roots)
+        if (
+            roots
+            and wt_info is not None
+            and len(wt_info[1]) >= 3
+            and not any(any(ch in seg for ch in "*?[") for seg in wt_info[1][:2])
+        ):
+            repo_seg = wt_info[1][0]
+            matched_main = next(
+                (r for r in roots if os.path.basename(r.rstrip("/\\")) == repo_seg),
+                roots[0],
+            )
+            return matched_main, True, "/".join(wt_info[1][2:])
+
     if raw_path.startswith(SAFE_SYS_TMP_PREFIXES):
         return "", False, ""
 
@@ -815,32 +1115,37 @@ def resolve_sdlc_target(roots: list[str], base_dir: str, raw_path: str) -> tuple
     return fallback_root, False, clean_raw
 
 
-def is_task_worktree_dir(abs_posix: str) -> bool:
-    """Return True if abs_posix points to an isolated task worktree `<parent>/.WorkTree/<repo>/<task>[/...]`."""
-    if "/.WorkTree/" not in abs_posix:
+def is_task_worktree_dir(abs_posix: str, wt_roots: list[str] | None = None) -> bool:
+    """Return True if abs_posix points to an isolated task worktree `<worktreeRoot>/<repo>/<task>[/...]`."""
+    wt_info = split_worktree_path(abs_posix, wt_roots)
+    if wt_info is None:
         return False
-    after_wt = abs_posix.split("/.WorkTree/", 1)[1].strip("/")
-    wt_parts = [p for p in after_wt.split("/") if p]
+    wt_parts = wt_info[1]
     if len(wt_parts) < 2:
         return False
     return not any(any(ch in p for ch in "*?[") for p in wt_parts[:2])
 
 
-def is_worktree_cleanup_target(abs_posix: str, raw_target: str, has_recursive: bool) -> bool:
-    """Allow removing `.WorkTree/<repo>/<task>` or an empty parent `.WorkTree/<repo>` directory without wildcards."""
-    if "/.WorkTree/" not in abs_posix:
+def is_worktree_cleanup_target(
+    abs_posix: str,
+    raw_target: str,
+    has_recursive: bool,
+    wt_roots: list[str] | None = None,
+) -> bool:
+    """Allow removing `<worktreeRoot>/<repo>/<task>` or `<worktreeRoot>/<repo>` itself without wildcards.
+
+    Subpaths deeper inside a worktree (`len(wt_parts) >= 3`) return False here so they still pass through
+    `resolve_sdlc_target` (`_sdlc/`, `.git`, `frozenPaths`, and ephemeral/refactor checks).
+    """
+    wt_info = split_worktree_path(abs_posix, wt_roots)
+    if wt_info is None:
         return False
-    after_wt = abs_posix.split("/.WorkTree/", 1)[1].strip("/")
-    wt_parts = [p for p in after_wt.split("/") if p]
-    if not wt_parts:
+    wt_parts = wt_info[1]
+    if len(wt_parts) not in (1, 2):
         return False
-    if any(ch in wt_parts[0] for ch in "*?["):
+    if any(any(ch in seg for ch in "*?[") for seg in wt_parts):
         return False
-    if len(wt_parts) == 1:
-        return not any(ch in raw_target for ch in "*?[")
-    if any(ch in wt_parts[1] for ch in "*?["):
-        return False
-    if has_recursive and len(wt_parts) == 2 and any(ch in raw_target for ch in "*?["):
+    if any(ch in raw_target for ch in "*?["):
         return False
     return True
 
@@ -898,6 +1203,7 @@ def check_dangerous_rm(
     base_dir: str,
     role: str,
     manifest_cache: dict[str, dict],
+    wt_roots: list[str] | None = None,
 ) -> bool:
     """Gate destructive `rm`, allowing safe ephemeral dirs (with subpath globs), `/tmp/...`, `.WorkTree/...`, and solo source subdir refactors."""
     if not RM_PRECHECK_RE.search(sanitized_cmd):
@@ -994,7 +1300,11 @@ def check_dangerous_rm(
                     for nr in norm_roots
                 )
             )
-            if abs_posix and not overlaps_workspace:
+            if (
+                abs_posix
+                and not overlaps_workspace
+                and split_worktree_path(abs_posix, wt_roots) is None
+            ):
                 matched_tmp_prefix = next(
                     (p for p in SAFE_SYS_TMP_PREFIXES if abs_posix.startswith(p)),
                     "",
@@ -1007,10 +1317,14 @@ def check_dangerous_rm(
                         return True
                     continue
 
-            if abs_posix and is_worktree_cleanup_target(abs_posix, t, has_recursive):
+            if (
+                abs_posix
+                and role in ("solo", "developer")
+                and is_worktree_cleanup_target(abs_posix, t, has_recursive, wt_roots)
+            ):
                 continue
 
-            matched_root, is_inside, rel = resolve_sdlc_target(roots, effective_cwd, t)
+            matched_root, is_inside, rel = resolve_sdlc_target(roots, effective_cwd, t, wt_roots)
             if not is_inside and roots and not os.path.isabs(t) and not t.startswith(".."):
                 is_inside = True
                 rel = strip_leading_dot_slash(t)
@@ -1064,8 +1378,10 @@ def check_dangerous_rm(
             if any(ch in rel for ch in "*?["):
                 return True
 
-            # In `solo` mode, allow concrete business source subdirectory refactoring (while protecting declared activeSubprojects roots)
-            if role == "solo":
+            # In `solo` mode (or `@Developer` working inside an isolated task `.WorkTree`), allow concrete business source subdirectory refactoring
+            if role == "solo" or (
+                role == "developer" and abs_posix and is_task_worktree_dir(abs_posix, wt_roots)
+            ):
                 subproj_roots = {
                     strip_leading_dot_slash(sp)
                     for sp in (manifest.get("activeSubprojects") or [])
@@ -1444,7 +1760,12 @@ def is_prd_deploy_execution(sanitized_cmd: str) -> bool:
     return False
 
 
-def check_git_destructive(sanitized_cmd: str, base_dir: str, role: str) -> tuple[list[str], list[str]]:
+def check_git_destructive(
+    sanitized_cmd: str,
+    base_dir: str,
+    role: str,
+    wt_roots: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
     """Classify destructive Git commands, exempting `.WorkTree/<repo>/<task>` clean/reset and `task/*` force-with-lease."""
     hard_reasons: list[str] = []
     confirm_reasons: list[str] = []
@@ -1499,9 +1820,15 @@ def check_git_destructive(sanitized_cmd: str, base_dir: str, role: str) -> tuple
 
         subcmd = parts[g_idx]
         sub_args = parts[g_idx + 1 :]
-        in_worktree = bool(git_dir and is_task_worktree_dir(git_dir.replace("\\", "/")))
+        in_worktree = bool(git_dir and is_task_worktree_dir(git_dir.replace("\\", "/"), wt_roots))
 
-        if subcmd == "reset" and "--hard" in sub_args:
+        if subcmd == "worktree" and role in ("tech-lead", "qa-ops"):
+            wt_action = next((a for a in sub_args if not a.startswith("-")), "")
+            if wt_action in ("add", "remove", "move"):
+                hard_reasons.append(
+                    f"角色 `{role}` 严禁创建或操作开发工作树 (git worktree {wt_action})，隔离编码与清理归属 @Developer 执行"
+                )
+        elif subcmd == "reset" and "--hard" in sub_args:
             if not in_worktree:
                 confirm_reasons.append("Git 主工作区破坏性重置 (git reset --hard)")
         elif subcmd == "clean" and any(
@@ -1541,6 +1868,7 @@ def check_workspace_path_bypasses(
     sanitized_cmd: str,
     role: str,
     manifest_cache: dict[str, dict],
+    wt_roots: list[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Return (hard_deny_reasons, confirmable_reasons)."""
     base_dir = get_base_dir(payload)
@@ -1564,7 +1892,7 @@ def check_workspace_path_bypasses(
 
     # 1. Frozen subproject protection applies to BOTH read and write shell accesses
     for seg_cwd, tok in tokens_with_cwd:
-        matched_root, _, rel = resolve_sdlc_target(roots, seg_cwd, tok)
+        matched_root, _, rel = resolve_sdlc_target(roots, seg_cwd, tok, wt_roots)
         if not matched_root or not rel:
             continue
 
@@ -1580,7 +1908,7 @@ def check_workspace_path_bypasses(
 
     # 2. `full/` baseline protection & role write boundaries apply ONLY to actual write targets (never `2>&1` or read-only inputs)
     for seg_cwd, wtarget in explicit_write_targets:
-        matched_root, is_inside, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget)
+        matched_root, is_inside, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget, wt_roots)
         if not matched_root or not rel_w:
             continue
 
@@ -1627,13 +1955,14 @@ def main() -> None:
         return
 
     base_dir = get_base_dir(payload)
-    sanitized_cmd = sanitize_cmd_for_pattern_scan(cmd)
+    sanitized_cmd = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd))
     manifest_cache: dict[str, dict] = {}
+    wt_roots = get_configured_worktree_roots(roots, manifest_cache)
 
     hard_labels: list[str] = []
     confirmable_labels: list[str] = []
 
-    if check_dangerous_rm(sanitized_cmd, roots, base_dir, role, manifest_cache):
+    if check_dangerous_rm(sanitized_cmd, roots, base_dir, role, manifest_cache, wt_roots):
         confirmable_labels.append("高危文件递归/强制删除 (rm -rf)")
 
     if check_dangerous_kubectl_delete(sanitized_cmd):
@@ -1646,12 +1975,12 @@ def main() -> None:
 
     confirmable_labels.extend(check_dangerous_cli_and_sql(sanitized_cmd, base_dir))
 
-    git_hard, git_confirm = check_git_destructive(sanitized_cmd, base_dir, role)
+    git_hard, git_confirm = check_git_destructive(sanitized_cmd, base_dir, role, wt_roots)
     hard_labels.extend(git_hard)
     confirmable_labels.extend(git_confirm)
 
     path_hard, path_confirm = check_workspace_path_bypasses(
-        payload, roots, sanitized_cmd, role, manifest_cache
+        payload, roots, sanitized_cmd, role, manifest_cache, wt_roots
     )
     hard_labels.extend(path_hard)
     confirmable_labels.extend(path_confirm)

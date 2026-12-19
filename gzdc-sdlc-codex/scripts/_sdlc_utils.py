@@ -48,6 +48,7 @@ PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.[^/]+\.md$")
 PROTECTED_HOOK_TAMPER_RE = re.compile(
     r"^(?:(?:.+/)?hooks\.json|\.(?:agents|codex|qwen|claude)/(?:.+/)?(?:gzdc-sdlc[^/]*(?:/.*)?|(?:guard-sdlc-paths|guard-dangerous-cmd|_sdlc_utils|session-context)\.py))$"
 )
+DEFAULT_WORKTREE_DIR_RE = re.compile(r"^(.*?/\.worktree)/(.*)$", re.IGNORECASE)
 
 
 def normalize_role(raw: str) -> str:
@@ -324,6 +325,77 @@ def find_all_sdlc_roots(payload: dict) -> list[str]:
     return roots
 
 
+def get_configured_worktree_roots(
+    roots: list[str], manifest_cache: Optional[dict[str, dict]] = None
+) -> list[str]:
+    """Return normalized POSIX absolute paths of configured (`git.worktreeRoot`) and default `.WorkTree` roots."""
+    wt_roots: list[str] = []
+    norm_main_roots = [r.replace("\\", "/").rstrip("/") for r in roots if r]
+
+    for r in roots:
+        if not r:
+            continue
+        if manifest_cache is not None and r in manifest_cache:
+            manifest = manifest_cache[r]
+        else:
+            manifest = load_manifest(r)
+            if manifest_cache is not None:
+                manifest_cache[r] = manifest
+
+        raw_candidates = ["../.WorkTree"]
+        git_cfg = manifest.get("git")
+        if isinstance(git_cfg, dict):
+            custom_wt = git_cfg.get("worktreeRoot")
+            if isinstance(custom_wt, str) and custom_wt.strip():
+                raw_candidates.append(custom_wt.strip())
+
+        for raw_wt in raw_candidates:
+            abs_wt = (
+                os.path.abspath(raw_wt)
+                if os.path.isabs(raw_wt)
+                else os.path.abspath(os.path.join(r, raw_wt))
+            )
+            wt_posix = abs_wt.replace("\\", "/").rstrip("/")
+            if not wt_posix or wt_posix == "/":
+                continue
+            overlaps_main = any(
+                wt_posix == mr
+                or wt_posix.startswith(mr + "/")
+                or mr.startswith(wt_posix + "/")
+                for mr in norm_main_roots
+            )
+            if overlaps_main:
+                continue
+            if wt_posix not in wt_roots:
+                wt_roots.append(wt_posix)
+
+    return wt_roots
+
+
+def split_worktree_path(
+    abs_posix: str, wt_roots: Optional[list[str]] = None
+) -> Optional[tuple[str, list[str]]]:
+    """If `abs_posix` is under a worktree root, return `(wt_root_posix, parts_after_wt_root)`."""
+    if not abs_posix:
+        return None
+    clean = abs_posix.replace("\\", "/").rstrip("/")
+    for wt_r in wt_roots or ():
+        if clean == wt_r:
+            return wt_r, []
+        if clean.startswith(wt_r + "/"):
+            after = clean[len(wt_r) + 1 :].strip("/")
+            return wt_r, [p for p in after.split("/") if p]
+
+    m = DEFAULT_WORKTREE_DIR_RE.match(clean)
+    if m:
+        wt_r = m.group(1).rstrip("/")
+        after = m.group(2).strip("/")
+        return wt_r, [p for p in after.split("/") if p]
+    if re.search(r"/\.worktree$", clean, re.IGNORECASE):
+        return clean, []
+    return None
+
+
 def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, str, str]:
     """Resolve target_path into (sdlc_root, rel_posix, abs_target)."""
     base_dir = get_base_dir(payload)
@@ -338,7 +410,25 @@ def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, s
     if root:
         rel_posix = os.path.relpath(abs_target, root).replace("\\", "/")
     else:
-        rel_posix = strip_leading_dot_slash(target_path)
+        roots = find_all_sdlc_roots(payload)
+        wt_info = split_worktree_path(
+            abs_target.replace("\\", "/"),
+            get_configured_worktree_roots(roots) if roots else None,
+        )
+        if (
+            roots
+            and wt_info is not None
+            and len(wt_info[1]) >= 3
+            and not any(any(ch in seg for ch in "*?[") for seg in wt_info[1][:2])
+        ):
+            repo_seg = wt_info[1][0]
+            root = next(
+                (r for r in roots if os.path.basename(r.rstrip("/\\")) == repo_seg),
+                roots[0],
+            )
+            rel_posix = "/".join(wt_info[1][2:])
+        else:
+            rel_posix = strip_leading_dot_slash(target_path)
 
     return root, rel_posix, abs_target
 

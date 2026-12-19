@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (QA-Ops) (Claude Code)  
 **插件标识**：`gzdc-sdlc-QA-Ops-claude`（清单名：`gzdc-sdlc-qa-ops-claude`）  
 **角色模式**：`qa-ops`（@QA-Ops 守门与验证版 · qa-ops）  
-**当前版本**：`2.2.5`
+**当前版本**：`2.2.6`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 ```text
 gzdc-sdlc-QA-Ops-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.2.5 · @QA-Ops 守门与验证版 · qa-ops）
+│   └── plugin.json                     # Claude Code 插件清单（v2.2.6 · @QA-Ops 守门与验证版 · qa-ops）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

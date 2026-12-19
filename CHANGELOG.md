@@ -5,6 +5,13 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.6] - 2026-12-19
+
+### Fixed
+- **消除 `solo` 与 `@Developer` 合并清理 `.WorkTree` 时使用 Shell 变量（如 `WT=...` + `rm -rf "$WT/..."` / `git worktree remove "$WT"`）触发确认弹窗或 Codex 误拒的缺陷**：
+  - `guard-dangerous-cmd.py` 新增基于静态单赋值（SSA）与引号感知的 Shell 变量解析器（`expand_static_shell_vars`），自动展开顶层明确静态路径变量（`$WT` / `${WT}`），同时对动态命令替换（`$(...)`）、未知环境变量及条件分支重赋值保持污染隔离，确保清理 Worktree 目录及其中临时构建产物、`cd "$WT" && git reset --hard / git clean -fd` 以及在 Worktree 内重构源码子目录全程零弹窗直通，且同步封堵通过变量间接写入 `full/` 或 `frozenPaths` 的绕过路径。
+  - `_sdlc_utils.py` 与 `guard-dangerous-cmd.py` 联动解析 `_sdlc/manifest.json` 自定义 `git.worktreeRoot`（及大小写不敏感 `.worktree`），支持在 Worktree 尚未落盘创建前精准映射相对路径执行角色门禁，并补齐对 `@Tech-Lead` 与 `@QA-Ops` 执行 `git worktree add/remove/move` 的四端硬门禁拦截（保留全角色 `git worktree list` 只读核查）。
+
 ## [2.2.5] - 2026-12-19
 
 ### Fixed

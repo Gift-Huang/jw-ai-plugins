@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-techlead-qwen",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: confirms Git devBranch & clarifies requirements with PO, cuts Sprint {x.y.z} branch, authors _sdlc/design/ offline HTML prototypes (with graded confirmation), locks concrete 8-column 4-type Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree or editing business source code.",
   "hooks": {
     "SessionStart": [

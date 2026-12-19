@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (TechLead) (Antigravity)  
 **插件标识**：`gzdc-sdlc-TechLead-antigravity`（清单名：`gzdc-sdlc-techlead-antigravity`）  
 **角色模式**：`tech-lead`（@Tech-Lead 总控与架构版 · tech-lead）  
-**当前版本**：`2.2.5`
+**当前版本**：`2.2.6`
 
 ---
 
@@ -66,7 +66,7 @@ flowchart TD
 
 ```text
 gzdc-sdlc-TechLead-antigravity/
-├── plugin.json                         # Antigravity 插件清单（v2.2.5 · @Tech-Lead 总控与架构版 · tech-lead）
+├── plugin.json                         # Antigravity 插件清单（v2.2.6 · @Tech-Lead 总控与架构版 · tech-lead）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

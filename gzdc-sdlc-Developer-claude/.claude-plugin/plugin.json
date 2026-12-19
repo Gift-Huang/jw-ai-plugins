@@ -1,6 +1,6 @@
 {
   "name": "gzdc-sdlc-developer-claude",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Role-isolated @Developer (Full-Stack Engineer + Unit Tester) SDLC plugin for 1-PO + 3-Agent teams: pulls locked Sprint {x.y.z} task contracts, develops each Task in an isolated sibling ../.WorkTree worktree (business code, unit tests, and _sdlc/deploy/ delta SQL/Infra), merges back into local {x.y.z} and removes the worktree, runs deliverable auditor, and pushes '🔵 待验收' for @QA-Ops — blocked from altering prototypes, manifest/README baselines, or production full/ assets.",
   "author": {
     "name": "jackyaiwu"
