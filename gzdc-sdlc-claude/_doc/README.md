@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Claude Code)  
 **插件标识**：`gzdc-sdlc-claude`（清单名：`gzdc-sdlc-claude`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.2.4`
+**当前版本**：`2.2.5`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 ```text
 gzdc-sdlc-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.2.4 · 单兵全栈版 · solo）
+│   └── plugin.json                     # Claude Code 插件清单（v2.2.5 · 单兵全栈版 · solo）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

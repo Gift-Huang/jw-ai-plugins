@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (TechLead) (OpenAI Codex)  
 **插件标识**：`gzdc-sdlc-TechLead-codex`（清单名：`gzdc-sdlc-techlead-codex`）  
 **角色模式**：`tech-lead`（@Tech-Lead 总控与架构版 · tech-lead）  
-**当前版本**：`2.2.4`
+**当前版本**：`2.2.5`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 ```text
 gzdc-sdlc-TechLead-codex/
 ├── .codex-plugin/
-│   └── plugin.json                     # OpenAI Codex 插件清单（v2.2.4 · @Tech-Lead 总控与架构版 · tech-lead）
+│   └── plugin.json                     # OpenAI Codex 插件清单（v2.2.5 · @Tech-Lead 总控与架构版 · tech-lead）
 ├── install.py                          # 可选本地安装器（自动链接 skills/agents 并合并 hooks.json）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/

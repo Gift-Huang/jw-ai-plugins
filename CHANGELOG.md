@@ -5,6 +5,19 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.5] - 2026-12-19
+
+### Fixed
+- **修复 `2>&1` / 日志重定向导致只读访问或执行 `full/` 基线被误报为“写入篡改基线”的缺陷**：
+  - `guard-dangerous-cmd.py` 改为带引号感知与 `cd` 目录追踪的真实写入目标识别（仅当 `full/` 本身作为 `>` / `>>`、`tee`、`cp`/`mv`、`rm`、`dd of=`、`sed -i` 或内联脚本文件写目标时才触发保护），彻底消除本地/测试部署执行 `psql -f .../full/... 2>&1`、`kubectl apply -f .../full/ > /tmp/deploy.log` 等常规命令的误拦截。
+
+### Changed
+- **`solo` 与研发测试期 Hook 危险动作精准降噪（守住生产红线，零误伤日常编码与 `local/dev` 部署）**：
+  - **SQL 门禁语义分级与本地开发库放行**：采用引号感知的管道与 Heredoc 解析，自动豁免 `rg`/`grep`/`git log`/`git diff` 等代码检索及非管道 `cat/tee << 'EOF' > delta/...sql` 增量脚本写入；对明确连接本机开发测试库（`-h localhost` / `127.0.0.1` / `::1`、本地 `sqlite3`、非生产容器 `docker exec` 或 `local/dev` `docker compose exec`）的 `DROP TABLE`、`TRUNCATE` 与 `DROP INDEX/VIEW/...` 自动放行（未指明本机/远端库以及任何环境的 `DROP DATABASE / SCHEMA` 仍严格拦截）。
+  - **本地/测试环境（`local` / `dev`）部署与 `prd` 只读校验松绑**：放行显式指向 `local/dev` 编排的 `docker compose down -v`；将 K8s 测试命名空间匹配扩展为支持项目前后缀（如 `-n myapp-dev`、`-n gzdc-test-01`、`-n *-staging`）并放行常规应用工作负载与 `-f _sdlc/deploy/infra/{local,dev}/...` 删除重建；豁免 `prd` 脚本 `bash -n` 语法校验与 `kubectl` / `helm` / `docker compose --dry-run`。
+  - **`rm` 清理与 `solo` 源码重构优化**：`check_dangerous_rm` 新增追踪前置 `cd` 目录切换，扩充 `.venv`/`venv`/`vendor`/`.gradle`/`Pods` 等开发目录白名单并支持白名单与 `/tmp/<subdir>/*` 子路径通配符（如 `rm -rf dist/*`）及 `../.WorkTree/<repo>` 清理；在 `solo` 模式下放行活跃业务源码具体子目录重构删除（仍严格保护工作区根、已声明子项目根、顶层通配符、`.git`、`_sdlc/` 与 `frozenPaths`）。
+  - **首次创建 `full/` 全量基线免弹窗**：`guard-sdlc-paths.py` 允许 `solo` 与 `@Tech-Lead` 在初始化或老项目接入时免弹窗新建尚不存在的真实 `full/` 基线文件（文件落盘后研发期修改仍受基线保护，`@Developer` / `@QA-Ops` 保持硬 `deny`）。
+
 ## [2.2.4] - 2026-12-18
 
 ### Changed

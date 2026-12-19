@@ -1,4 +1,4 @@
-# GZDC SDLC (QA-Ops) — Qwen Code 版 (`gzdc-sdlc-QA-Ops-qwen` · `gzdc-sdlc-qa-ops-qwen` v2.2.4)
+# GZDC SDLC (QA-Ops) — Qwen Code 版 (`gzdc-sdlc-QA-Ops-qwen` · `gzdc-sdlc-qa-ops-qwen` v2.2.5)
 
 面向 **1 Human PO + 3 Agents** 团队协作中 **`@QA-Ops`（Code Reviewer + 测试工程师 + 测试环境部署执行员）** 角色的 **Qwen Code** 专用插件：全自动拉取 `{x.y.z}` 待测分支执行独立 `git diff` 审查、只读执行测试服部署脚本与 E2E 自动化验收并出具二合一报告，**Hook 全局锁定业务代码、开发单测与部署脚本只读，杜绝裁判下场改代码或改部署脚本**。
 

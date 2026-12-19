@@ -53,4 +53,4 @@ _sdlc/deploy/infra/
 3. **环境与机密隔离**：严禁跨环境混写连接串；严禁在纳入 Git 的任何脚本或 YAML 中硬编码明文密码、私钥或 API Key（仅提交 `.env.example` 或云端密钥库键名映射）。
 4. **`prd` 生产部署与高危动作必先经用户确认**：
    - **任何针对 `prd/` 生产环境的部署执行命令，必须先汇报变更影响范围并获得用户显式确认**（`@Developer` 与 `@QA-Ops` 硬门禁禁止执行 `prd` 部署）；
-   - 执行生产/共享集群 `kubectl delete`、`helm uninstall`、云资源销毁或持久化数据卷清理（`docker volume rm / compose down -v`）前，必须获用户明确批准（测试环境常规容器重建 `docker rm -f / rmi` 与 `-n dev/test` Pod 重启可自动执行）。
+   - 执行生产/共享集群 `kubectl delete`、`helm uninstall`、云资源销毁或生产/未指定测试环境的持久化数据卷清理（`docker volume rm / system prune / compose down -v`）前，必须获用户明确批准（`local/`、`dev/` 测试编排的 `docker compose down -v`、常规容器重建 `docker rm -f / rmi`、`-n *dev/*test/*staging` 测试命名空间常规应用资源重建，以及 `prd` 脚本 `bash -n` 语法校验 / `--dry-run` 可自动执行）。

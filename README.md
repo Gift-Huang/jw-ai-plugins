@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.2.4](https://img.shields.io/badge/Version-2.2.4-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.2.5](https://img.shields.io/badge/Version-2.2.5-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。

@@ -870,6 +870,72 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
         )
         self.assertEqual(res_dev_still_denied["decision"], "deny")
 
+    def test_initial_full_baseline_creation_allowed_for_solo_and_techlead_only(self) -> None:
+        new_full_sql = self.root / "_sdlc" / "deploy" / "db" / "main" / "full" / "full_01_DDL.sql"
+        substantive_ddl = "CREATE TABLE orders (\n  id BIGSERIAL PRIMARY KEY,\n  amount NUMERIC(12, 2) NOT NULL\n);\n" * 40
+
+        # 1. Non-existent full/ baseline created via write tool -> allowed for solo & tech-lead without prompt
+        res_solo_create = run_hook(
+            AGY_DIR,
+            "guard-sdlc-paths.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {
+                    "name": "write_file",
+                    "args": {"Path": str(new_full_sql), "Content": substantive_ddl},
+                },
+            },
+            ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+        )
+        self.assertEqual(res_solo_create["decision"], "allow")
+
+        patch_add = (
+            "*** Begin Patch\n"
+            "*** Add File: _sdlc/deploy/infra/prd/server/full/deployment.yaml\n"
+            "+apiVersion: apps/v1\n"
+            "+kind: Deployment\n"
+            "*** End Patch\n"
+        )
+        res_codex_add = run_hook(
+            CODEX_DIR,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch_add}},
+            ["--host", "codex", "--role", "solo", "--mode", "write"],
+        )
+        self.assertEqual(res_codex_add, {})
+
+        # 2. Developer still hard-denied even when creating a brand-new full/ file
+        res_dev_create = run_hook(
+            REPO_ROOT / "gzdc-sdlc-Developer-antigravity",
+            "guard-sdlc-paths.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {
+                    "name": "write_file",
+                    "args": {"Path": str(new_full_sql), "Content": substantive_ddl},
+                },
+            },
+            ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+        )
+        self.assertEqual(res_dev_create["decision"], "deny")
+
+        # 3. Once the full/ file exists on disk, overwriting it via write_file prompts solo!
+        new_full_sql.parent.mkdir(parents=True, exist_ok=True)
+        new_full_sql.write_text(substantive_ddl, encoding="utf-8")
+        res_solo_overwrite = run_hook(
+            AGY_DIR,
+            "guard-sdlc-paths.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {
+                    "name": "write_file",
+                    "args": {"Path": str(new_full_sql), "Content": substantive_ddl + "-- edit\n"},
+                },
+            },
+            ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+        )
+        self.assertEqual(res_solo_overwrite["decision"], "force_ask")
+
 
 class TestGuardDangerousCmdHook(unittest.TestCase):
     def setUp(self) -> None:
@@ -889,15 +955,25 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
 
     def test_dangerous_and_bypass_commands_across_all_4_hosts(self) -> None:
         dangerous_cmds = [
-            "rm -rf server/src",
+            "rm -rf server",
+            "rm -rf server/*",
+            "rm -rf _sdlc/design",
+            "rm -rf legacy-app/sub",
             "rm -rf /",
             "rm -rf .",
+            "rm -rf /tmp/*",
             "kubectl delete pod web-0",
+            "kubectl delete pvc pgdata-0 -n myapp-dev",
+            "kubectl delete namespace myapp-dev -n myapp-dev",
+            "kubectl delete pod web-0 -n myapp-prod",
             "docker volume rm pgdata",
-            "docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml down -v",
+            "docker compose down -v",
+            "docker compose -f _sdlc/deploy/infra/prd/docker-compose.yml down -v",
             "git push origin main --force",
             "git reset --hard",
             "psql -c 'DROP TABLE users;'",
+            "psql -h localhost -c 'DROP DATABASE app_dev;'",
+            "docker exec app-prod-postgres psql -U postgres -c 'DROP TABLE users;'",
             "psql -c 'DROP INDEX idx_users_no_if_exists;'",
             "echo 'DROP TABLE users;' | psql",
             "psql -c 'TRUNCATE users;'",
@@ -905,6 +981,7 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             "./_sdlc/deploy/infra/prd/deploy.sh",
             "docker compose -f _sdlc/deploy/infra/prd/docker-compose.yml up -d",
             "echo 'SELECT 1;' >> _sdlc/deploy/db/main/full/full_01_DDL.sql",
+            "cat << 'EOF' > _sdlc/deploy/db/main/full/full_01_DDL.sql\nCREATE TABLE t(id int);\nEOF",
             "cat legacy-app/config.yaml",
         ]
         for cmd in dangerous_cmds:
@@ -947,12 +1024,31 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
     def test_routine_dev_and_qa_automation_commands_not_falsely_blocked(self) -> None:
         dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
         routine_cmds = [
-            "rm -rf ./build && rm -rf web/dist web/node_modules/.cache",
-            "rm -rf /tmp/qa_test_artifacts && rm -f /tmp/server.pid",
-            "rm -rf ../.WorkTree/my-app/PRJ-S1.0.0-001",
+            "rm -rf ./build && rm -rf web/dist/* web/node_modules/.cache .venv",
+            "cd server && rm -rf dist/* tmp/*.log",
+            "rm -rf /tmp/qa_test_artifacts/* && rm -f /tmp/server.pid",
+            "rm -rf ../.WorkTree/my-app/PRJ-S1.0.0-001 && rm -rf ../.WorkTree/my-app",
             "docker rm -f app-test && docker rmi app-test:old",
-            "docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml down",
+            "docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml down -v",
+            "docker compose -f _sdlc/deploy/infra/local/docker-compose.yml down --volumes",
+            "cd _sdlc/deploy/infra/local && docker compose down -v",
             "kubectl delete pod web-0 -n dev",
+            "kubectl -n myapp-dev delete deployment,service,job api-server",
+            "kubectl delete -f _sdlc/deploy/infra/dev/job.yaml -n gzdc-test-01",
+            "kubectl apply --dry-run=client -f _sdlc/deploy/infra/prd/server/",
+            "bash -n _sdlc/deploy/infra/prd/deploy.sh",
+            "psql -h localhost -f _sdlc/deploy/db/main/full/full_01_DDL.sql 2>&1",
+            "ls -la _sdlc/deploy/db/main/full/ 2>/dev/null",
+            "kubectl apply -f _sdlc/deploy/infra/dev/full/app.yaml > /tmp/deploy.log 2>&1",
+            "rg 'DROP TABLE' server/ && grep -rn 'TRUNCATE TABLE' _sdlc/deploy/db/ | head -n 5",
+            "git log -S 'DROP DATABASE' -p",
+            "cat << 'EOF' > _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql\nDROP TABLE old_cache;\nTRUNCATE TABLE temp_stage;\nEOF",
+            "psql -h localhost -U postgres -d app_dev -c 'DROP TABLE temp_users;'",
+            "psql -h 127.0.0.1 -U postgres -d app_dev -c 'TRUNCATE TABLE orders;'",
+            "mysql --host=127.0.0.1 -u root test_db -e 'TRUNCATE TABLE sessions;'",
+            "docker exec app-dev-postgres psql -U postgres -c 'DROP TABLE old_items;'",
+            "docker compose -f _sdlc/deploy/infra/local/docker-compose.yml exec -T db psql -U postgres -c 'TRUNCATE users;'",
+            "sqlite3 /tmp/unit_test.db 'DROP TABLE items;'",
             "psql -c 'DROP INDEX IF EXISTS idx_users_email;'",
             'git commit -m "fix: drop table old_cache and rm -rf legacy-app/ in notes"',
             'echo "QA report: verified DROP TABLE negative test passed"',
@@ -967,6 +1063,40 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 ["--host", "codex", "--role", "developer"],
             )
             self.assertEqual(res, {}, f"Developer on Codex falsely blocked routine command: {cmd}")
+
+    def test_solo_source_subdir_refactor_allowed_while_team_dev_main_repo_gated(self) -> None:
+        # Solo mode allows refactoring/deleting concrete active source subdirectories (e.g. `rm -rf server/src/old_mod`)
+        for solo_ok_cmd in (
+            "rm -rf server/src/old_module",
+            "cd server && rm -rf src/legacy_components",
+        ):
+            res_solo_agy = run_hook(
+                AGY_DIR,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": solo_ok_cmd}}},
+                ["--host", "antigravity", "--role", "solo"],
+            )
+            self.assertEqual(res_solo_agy["decision"], "allow", f"Solo falsely gated refactor: {solo_ok_cmd}")
+
+            res_solo_codex = run_hook(
+                CODEX_DIR,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": solo_ok_cmd}},
+                ["--host", "codex", "--role", "solo"],
+            )
+            self.assertEqual(res_solo_codex, {}, f"Solo Codex falsely gated refactor: {solo_ok_cmd}")
+
+        # Team @Developer in main workspace (outside .WorkTree) still gates recursive source deletion
+        res_dev_agy = run_hook(
+            REPO_ROOT / "gzdc-sdlc-Developer-antigravity",
+            "guard-dangerous-cmd.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "rm -rf server/src/old_module"}},
+            },
+            ["--host", "antigravity", "--role", "developer"],
+        )
+        self.assertEqual(res_dev_agy["decision"], "force_ask")
 
     def test_role_shell_bypasses_and_prd_deploy_blocked_without_false_positive_on_tests(self) -> None:
         qa_codex = REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"

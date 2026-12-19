@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Developer) (Claude Code)  
 **插件标识**：`gzdc-sdlc-Developer-claude`（清单名：`gzdc-sdlc-developer-claude`）  
 **角色模式**：`developer`（@Developer 实现与自测版 · developer）  
-**当前版本**：`2.2.4`
+**当前版本**：`2.2.5`
 
 ---
 
@@ -67,7 +67,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Developer-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.2.4 · @Developer 实现与自测版 · developer）
+│   └── plugin.json                     # Claude Code 插件清单（v2.2.5 · @Developer 实现与自测版 · developer）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

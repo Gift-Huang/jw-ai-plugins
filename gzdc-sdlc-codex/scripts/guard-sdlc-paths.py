@@ -245,7 +245,7 @@ def main() -> None:
             emit_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
             return
 
-        # 4. Protect DB / Infra full/ baseline directories (exempting initial comment-only stubs & active archive lock)
+        # 4. Protect DB / Infra full/ baseline directories (exempting initial creation of non-existent files for solo/tech-lead, comment stubs, & active archive lock)
         protected_patterns = get_protected_full_patterns(manifest)
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
@@ -261,7 +261,10 @@ def main() -> None:
                     hard_deny=True,
                 )
                 return
-            if role in ("solo", "tech-lead") and has_active_archive_lock(root, manifest):
+            if role in ("solo", "tech-lead") and (
+                (is_create and not os.path.exists(abs_target))
+                or has_active_archive_lock(root, manifest)
+            ):
                 continue
             emit_pre_tool_decision(
                 host,

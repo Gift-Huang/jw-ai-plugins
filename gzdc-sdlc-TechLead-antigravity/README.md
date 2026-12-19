@@ -1,4 +1,4 @@
-# GZDC SDLC (TechLead) — Antigravity 版 (`gzdc-sdlc-TechLead-antigravity` · `gzdc-sdlc-techlead-antigravity` v2.2.4)
+# GZDC SDLC (TechLead) — Antigravity 版 (`gzdc-sdlc-TechLead-antigravity` · `gzdc-sdlc-techlead-antigravity` v2.2.5)
 
 面向 **1 Human PO + 3 Agents** 团队协作中 **`@Tech-Lead`（项目统筹 PM + 系统架构师）** 角色的 **Antigravity** 专用插件：专注与人类 PO 确认 Git 基准分支、技术/实施方案与新页面原型，完成任务契约拆单派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码**。
 
