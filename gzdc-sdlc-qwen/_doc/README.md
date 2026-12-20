@@ -1,9 +1,9 @@
-# `gzdc-sdlc-qwen` 插件全景总览 (v2.2 · Qwen Code · 单兵全栈版 · solo)
+# `gzdc-sdlc-qwen` 插件全景总览 (v2.3 · Qwen Code · 单兵全栈版 · solo)
 
 **显示名称**：GZDC SDLC (Qwen Code)  
 **插件标识**：`gzdc-sdlc-qwen`（清单名：`gzdc-sdlc-qwen`）  
 **角色模式**：`solo`（单兵全栈版 · solo）  
-**当前版本**：`2.2.6`
+**当前版本**：`2.3.0`
 
 ---
 
@@ -36,11 +36,12 @@ flowchart TD
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
         S1["gzdc-sdlc-init<br/>前置确认 Git 开发分支 · 新老项目初始化 (支持直连 Outline)"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
-        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 6 态 Scrum"]
+        S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 7 态 Scrum"]
         S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (分级确认) ↔ 按需就近内链流程图"]
-        S4["gzdc-sdlc-db<br/>多库 DB 双轨 (支持通用 02_Seed.sql)"]
-        S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 分环境目录)"]
-        S8["gzdc-sdlc-qa<br/>{x.y.z} 分支独立 git diff 审查 + 测试服实测 + 二合一报告"]
+        S4["gzdc-sdlc-db<br/>多库 DB 双轨 (01_DDL / 02_Seed / 03_Data)"]
+        S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + local/dev/uat/prd)"]
+        S9["gzdc-sdlc-ops<br/>存量数据影响核查 + local/dev/uat 自动部署 & prd 确认部署"]
+        S8["gzdc-sdlc-qa<br/>git diff 审查 + Dev 实测 & UAT/Prd Smoke Test + 缺陷建单"]
         S6["gzdc-sdlc-archive<br/>Full 合流 + 归档 Sprint + 合入 devBranch 打 Tag 推送并删本地版本分支"]
     end
 
@@ -66,14 +67,14 @@ flowchart TD
 
 ```text
 gzdc-sdlc-qwen/
-├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.2.6 · 单兵全栈版 · solo）
+├── qwen-extension.json                 # Qwen Code 扩展清单与内联生命周期 Hooks（v2.3.0 · 单兵全栈版 · solo）
 ├── README.md                           # 扩展快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 扩展图标
 ├── rules/
 │   └── AGENTS.md                       # 角色章程 + 8 条核心铁律（由 SessionStart Hook 在含 _sdlc/ 仓库按需注入）
 ├── scripts/                            # 零依赖多端兼容 Python 3.9+ Hook 脚本
-├── skills/                             # 8 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
+├── skills/                             # 9 个按角色装配的 Agent Skills（支持 /gzdc-sdlc-* 调用）
 ├── agents/                             # 3 个 Qwen Code Subagents（含只读工具隔离）
 └── _doc/                               # 扩展内部设计文档
 ```

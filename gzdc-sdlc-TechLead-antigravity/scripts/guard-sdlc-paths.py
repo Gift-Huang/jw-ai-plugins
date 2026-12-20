@@ -218,7 +218,7 @@ def main() -> None:
                         f"[gzdc-sdlc] 目标路径 `{rel_posix}` 位于已冻结（`inactive`）子项目 `{fp}` 内。"
                         f"按项目铁律严禁{action_word}冻结子项目，请确认用户是否已在本轮显式要求解冻。"
                     ),
-                    hard_deny=(role in ("developer", "qa-ops")),
+                    hard_deny=(role in ("developer", "ops", "qa")),
                 )
                 return
 
@@ -239,7 +239,7 @@ def main() -> None:
             )
             return
 
-        # 3. Role-based write isolation (TechLead / Developer / QA-Ops separation of duties -> unconditional hard deny)
+        # 3. Role-based write isolation (TechLead / Developer / Ops / QA separation of duties -> unconditional hard deny)
         role_reason = check_role_write_restriction(role, rel_posix)
         if role_reason:
             emit_pre_tool_decision(host, allow=False, reason=role_reason, hard_deny=True)
@@ -250,7 +250,7 @@ def main() -> None:
         if any(matches_sdlc_pattern(rel_posix, pat) for pat in protected_patterns):
             if is_initial_comment_stub(is_create, content, abs_target):
                 continue
-            if role in ("developer", "qa-ops"):
+            if role in ("developer", "ops", "qa"):
                 emit_pre_tool_decision(
                     host,
                     allow=False,

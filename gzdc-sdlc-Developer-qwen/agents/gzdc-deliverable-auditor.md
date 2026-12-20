@@ -3,7 +3,7 @@ name: gzdc-deliverable-auditor
 description: >-
   Read-only multi-subproject SDLC deliverable compliance auditor for the ultra-lean 3-domain
   layout. Verifies _sdlc/README.md <-> manifest.json consistency, frozen-subproject isolation,
-  Task-First Scrum 8-column (4-type, 6-state) sync (local _sdlc/scrum/sprint{x.y.z}.md or Outline
+  Task-First Scrum 8-column (4-type, 7-state) sync (local _sdlc/scrum/sprint{x.y.z}.md or Outline
   MCP via _sdlc/scrum/_ref.md), baseline-complete offline file:// HTML prototypes & topology-gated
   contextually-linked flow-*.html under _sdlc/design/<subproject>/, and DB/Infra full/
   immutability & secret hygiene.
@@ -39,7 +39,7 @@ disallowedTools:
      - **无 `_ref.md`（本地模式）**：确认本地活跃 `sprint{x.y.z}.md`（纯数字版本号、无下划线）存在；
      - **存在 `_ref.md`（Outline 模式）**：确认本地 `_sdlc/scrum/` 下无双写的 `sprint*.md`/`backlog.md` 实体文件且 `_ref.md` 中无明文 Token，读取 `_ref.md` 中的活跃迭代 Document ID 并通过 `outline` MCP `fetch` 读取远端 `sprint{x.y.z}` 页面；
    - 确认活跃 `sprint{x.y.z}` 含简明「迭代目标」，表格为固定 8 列：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`；
-   - 确认本次 `git diff` 涉及的业务/脚本改动在 `sprint{x.y.z}` 中均有对应条目（杜绝无任务暗改），第 2 列「类型」取值合法（`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`），第 4 列「子项目」取值合法（无 `inactive` 冻结子项目），「优先级」（`🔥 紧急` / `🔷 正常` / `🔽 较低`）与「状态」（`⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `✅ 已完成` / `🟢 已上线`）已同步，**且已进入开发/待验收/完成的条目第 8 列「实施详情」符合对应类型结构、具备具体确定的技术落点（非空泛口号、无残留“待确认/待定/二选一”等未决字样，与实际改动一致，`🛡️ 安全` 条目无明文生产密钥或可利用敏感样本）**。
+   - 确认本次 `git diff` 涉及的业务/脚本改动在 `sprint{x.y.z}` 中均有对应条目（杜绝无任务暗改），第 2 列「类型」取值合法（`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`），第 4 列「子项目」取值合法（无 `inactive` 冻结子项目），「优先级」（`🔥 紧急` / `🔷 正常` / `🔽 较低`）与「状态」（`⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `❌ 未通过` / `✅ 通过` / `🟢 已上线`）已同步，**且已进入开发/待验收/通过/未通过的条目第 8 列「实施详情」符合对应类型结构、具备具体确定的技术落点（非空泛口号、无残留“待确认/待定/二选一”等未决字样，与实际改动一致，`🛡️ 安全` 条目无明文生产密钥或可利用敏感样本）**。
 3. **纯 HTML 原型基线完整性与按需流程图双向合规核验 (`_sdlc/design/<subproject>/` 或 `_ref.md` 原路径)**
    - **存量基线完整性与 `file://` 可用性**：对 `git diff` 涉及 UI/页面改动的每个 `has_ui: true` 子项目（无界面变更的纯后端改动及不涉及 UI 调整的 `🐛 缺陷` / `🔧 优化` / `🛡️ 安全` 条目自动豁免），确认对应静态 HTML 原型（`index.html`）已先行同步更新、100% 兼容 `file://` 本地离线直开（无本地 Server 依赖或外部 module 跨域阻塞），**具备所属整个功能模块的完整存量页面骨架、导航与交互闭环（严禁仅含孤立弹窗、单个控件或局部增量碎片的残缺原型）**，且路径已回填至对应条目第 8 列「实施详情」；
    - **流程图拓扑准入双向核验（防漏出 & 防过度设计）**：结合任务「实施详情」与 `gzdc-sdlc-design` 通用拓扑复杂度准则执行双向核验——对单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI 等免出拓扑，**豁免 `flow-*.html`（不误报缺失）并拦截过度设计的冗余 `flow-*.html`**；仅对命中深层嵌套决策拓扑、含逆向环路状态机、异步时序编排或高敏并发资损链路的必出拓扑，确认 `flow-<topic>.html` 存在且已回填引用；

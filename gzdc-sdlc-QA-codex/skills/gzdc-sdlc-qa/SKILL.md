@@ -1,0 +1,78 @@
+---
+name: gzdc-sdlc-qa
+description: >-
+  Independent Code Review, functional/API/security verification on Dev, and Smoke Test workflow on
+  UAT/Prd without deploying infrastructure or generating verbose reports. When issues are found, creates
+  '🐛 缺陷' task(s) directly in active sprint{x.y.z} (local markdown or Outline MCP): marks the tested
+  task '❌ 未通过' for severe defects or '✅ 通过' for minor issues, auto-dispatching fixes to @Developer
+  on Dev/UAT (and immediately alerting PO on Prd Smoke Test failures) while remaining strictly read-only on business and deploy files.
+---
+
+# 独立代码审查、环境实测与 Smoke Test 缺陷闭环 (`gzdc-sdlc-qa`)
+
+本技能用于在 `@Ops`（或 `solo` 部署阶段）已部署就绪的目标环境上，执行 **`Dev` 阶段「独立 `git diff` 审查 + 全量功能/接口/安全实测」** 以及 **`UAT` / `Prd` 阶段「Smoke Test」**。**不出具长篇验收报告文件或二合一报告，所有发现的问题直接以 `🐛 缺陷` 任务落入活跃 `sprint{x.y.z}` 并按严重程度流转 `✅ 通过` / `❌ 未通过` 状态**。
+
+> **运动员 / 裁判员绝对隔离红线**：
+> 1. **业务代码与部署脚本 100% 只读**：严禁修改任何业务源码、开发侧单元测试、`_sdlc/design/` 原型或 `_sdlc/deploy/` 部署/数据库脚本，也不执行环境容器/数据库部署（部署统一归 `@Ops` 执行）。
+> 2. **允许写入白名单**：仅允许更新活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP，流转任务状态与新增 `🐛 缺陷` 任务）、在独立黑盒验收测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 或系统 `/tmp/`）编写自动化测试脚本，以及在本机 Workspace CLI 隐藏目录（`.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json`）自助配置 MCP / Skill / 本地 Rule（严禁修改 `.role.*.md` 与门禁脚本自身）。
+> 3. **生产环境无损红线**：严禁执行 `prd` 部署命令；在 `Prd` 执行 Smoke Test 时**仅限无损只读检查、健康探针与安全冒烟验证，严禁向生产环境写入测试脏数据或发送破坏性攻击载荷**。
+
+---
+
+## 第 1 步：同步待测版本分支与锁定测试范围
+
+1. 读取 `_sdlc/manifest.json` 确认 `git` 配置（`enabled` / `devBranch`）：
+   - **当 `git.enabled: true`**：
+     - **跨机器防卡旧分支三步同步（`@QA` 必做）**：若有远端 `origin`，依次执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>`（获取最新真实活跃版本 `{x.y.z}`，并顺手 `git branch -d` 清理已合入 `<devBranch>` 的历史旧版本分支）→ `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`），确保处于最新待测提交（严禁创建 `.WorkTree` 或执行归档合流）。
+     - 若 `manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 先完成初始化。
+   - **当 `git.enabled: false`**（仅单机 `solo` 模式）：跳过 Git 命令，直接核查本地工作区。
+2. 读取 `_sdlc/README.md` 与当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或经 `_sdlc/scrum/_ref.md` 通过 `outline` MCP 读取），明确当前处于以下哪种测试阶段：
+   - **阶段 A：`Dev`（或 `local`）提测验收** —— 针对状态为 `🔵 待验收` 的任务（含重提复测的原 `❌ 未通过` 任务与 `🐛 缺陷` 修复单），锁定第 2 列「类型」、第 8 列「实施详情」及 `_sdlc/design/<subproject>/` HTML 原型；
+   - **阶段 B：`UAT` 或 `Prd` 部署后 Smoke Test** —— 针对本版本计划上线的已 `✅ 通过` 任务集合与核心主链路执行冒烟验证。
+
+---
+
+## 第 2 步：按环境阶段执行独立审查与实测
+
+### 场景 A：`Dev`（或 `local`）全量审查与实测
+1. **交付物合规审计**：调用只读子智能体 **`gzdc-deliverable-auditor`**，核查 `_sdlc/` 三域产出物完整性、冻结端零触碰、`full/` 基线未修改与机密脱敏。
+2. **独立挑刺 Code Review**（对比 `git diff <devBranch>...{x.y.z}`）：
+   - **契约一致性**：表结构/增量 SQL、API 请求响应字段、状态机及 UI 交互是否与第 8 列「实施详情」和 HTML 原型 100% 一致；
+   - **健壮性与安全性**：空值/越界/并发/幂等异常边界、鉴权越权、SQL 注入/XSS/硬编码密钥及敏感日志脱敏风险；
+   - **单测有效性**：开发新增/修改的单元测试是否真实覆盖核心正常流与异常边界（而非空壳断言）。
+3. **功能 / 接口 / 安全回归实测**：
+   - 运行编译、Lint 与自动化测试套件，并在 `@Ops` 已部署就绪的 `Dev` 环境执行真实 HTTP/RPC 接口调用、页面交互及回归测试：
+     - `🐛 缺陷` 条目：必测原复现路径确已修复且关联回归无副作用（若该缺陷单关联了此前标为 `❌ 未通过` 的原任务，同步复测原任务完整功能）；
+     - `🛡️ 安全` 条目：**必须同时执行正向验证（合法业务正常通行）与负向验证（模拟原越权/异常载荷/风控绕过路径确已被阻断，且响应与日志无敏感信息泄露）**。
+
+### 场景 B：`UAT` 或 `Prd` 阶段 Smoke Test
+1. *(发版前校验)* 调用只读子智能体 **`gzdc-release-gatekeeper`**（`pre-release` 模式）核查版本发布就绪度。
+2. **`UAT` Smoke Test**：在 `UAT` 环境对本迭代核心业务主链路、关键 API 与前端核心视图执行端到端冒烟与关键回归测试。
+3. **`Prd` Smoke Test（严格无损只读）**：在 `Prd` 生产环境执行健康检查接口、页面静态资源与路由加载、只读核心查询链路及非侵入式生产配置可用性冒烟（**严禁在 `Prd` 创建/修改/删除真实业务数据或执行攻击性负向载荷**）。
+
+---
+
+## 第 3 步：在 Sprint 录入 `🐛 缺陷` 任务、更新 `✅ 通过` / `❌ 未通过` 并流转
+
+**严禁生成冗长的独立验收报告文档或二合一报告**，统一按以下规则直接在活跃 `sprint{x.y.z}`（本地文件或 `outline` MCP）落盘结果：
+
+1. **三类验收判定与状态更新**：
+   - **① 完全无问题**：
+     - `Dev` 验收：将被测任务（严重缺陷复测通过时含关联的原任务与 `🐛 缺陷` 单）状态由 `🔵 待验收` 更新为 **`✅ 通过`**；
+     - `UAT` / `Prd` Smoke Test：确认全部任务保持 **`✅ 通过`**。
+   - **② 发现小问题（不影响核心功能使用、主业务流转、数据准确性或安全的轻微瑕疵/边角体验问题）**：
+     - 在活跃 `sprint{x.y.z}` 末尾新增 1 条或多条 **`🐛 缺陷`** 类型任务：分配顺序终身锁定 ID `{短码}-S{x.y.z}-{下一3位流水}`，状态设为 **`⚪ 待开始`**，优先级设为 `🔽 较低`（或 `🔷 正常`），第 8 列「实施详情」按 `🐛 缺陷` 4 段式完整写实（1. 关联原任务 ID + 复现步骤与现象；2. 根因定位精确到 `文件路径:行号`；3. 具体修复要求与影响面；4. 回归验证点，**零未决项**）；
+     - 新增完 `🐛 缺陷` 任务后，将**原被测任务**的状态标记为 **`✅ 通过`**。
+   - **③ 发现严重缺陷（影响功能正常使用、核心业务流程、数据正确性、合规红线或安全漏洞）**：
+     - 在活跃 `sprint{x.y.z}` 末尾新增 1 条或多条 **`🐛 缺陷`** 类型任务（ID `{短码}-S{x.y.z}-{下一3位流水}`，状态 **`⚪ 待开始`**，优先级 `🔥 紧急` 或 `🔷 正常`，按 4 段式写死关联原任务 ID、复现步骤、精确代码根因、修复要求与回归验证点）；
+     - 将**原被测任务**的状态改为 **`❌ 未通过`**（在 `UAT` / `Prd` Smoke Test 中即将受影响的已通过任务翻回 `❌ 未通过`，直接阻断上线或归档）。
+2. **持久化同步**：
+   - 本地 Scrum 模式：保存 `_sdlc/scrum/sprint{x.y.z}.md`（`git.enabled: true` 时在 `{x.y.z}` 分支执行 `git add` + `git commit` + `git push origin {x.y.z}`）；
+   - Outline 云端模式：通过 `outline` MCP `update_document` 同步更新任务状态并追加新增的 `🐛 缺陷` 行。
+3. **输出简明交接消息并触发下一跳**（群聊网关优先使用上下文注入的对应角色真实 `@机器人名称`）：
+   - **`Dev` / `UAT` 发现问题（无论严重缺陷还是小问题）**：**新增的 `🐛 缺陷` 任务一律自动派给 `@Developer` 在本迭代立即修复**（`solo` 模式自行切回 `../.WorkTree` 修复；严重缺陷修复完提测时，`@Developer` 须将新增 `🐛 缺陷` 单与原 `❌ 未通过` 任务一并重提为 `🔵 待验收`，经 `@Ops` 部署后由 `@QA` 复测双双改为 `✅ 通过`；若同一问题连续 ≥ 2 轮仍未收敛或属上游契约设计冲突，则升级转交 `@Tech-Lead` 或人类 PO 裁决）；
+   - **`Dev` 全部 `✅ 通过` 且无待修 `🐛 缺陷` 单**：通知 `@Tech-Lead` / 人类 PO（或按指令转交 `@Ops` 部署 `UAT` / `Prd`）；
+   - **`UAT` Smoke Test 全部通过**：通知人类 PO 确认批准 `@Ops` 执行 `Prd` 生产部署；
+   - **`Prd` Smoke Test**：
+     - 全部通过 → 通知人类 PO 与 **`@Tech-Lead`** 执行 `gzdc-sdlc-archive` 上线收口归档；
+     - **发现任何异常或缺陷 → 在 `sprint{x.y.z}` 录入 `🐛 缺陷` 单（严重则将关联任务标为 `❌ 未通过` 阻断归档）后，立即通知人类 PO 决策（回滚或热修），严禁擅自触发生产变更**。

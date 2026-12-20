@@ -9,7 +9,7 @@ import subprocess
 from typing import Optional
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
-SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "qa-ops")
+SUPPORTED_ROLES = ("solo", "tech-lead", "developer", "ops", "qa")
 
 ROLE_ALIASES = {
     "solo": "solo",
@@ -21,10 +21,11 @@ ROLE_ALIASES = {
     "tl": "tech-lead",
     "developer": "developer",
     "dev": "developer",
-    "qa-ops": "qa-ops",
-    "qaops": "qa-ops",
-    "qa_ops": "qa-ops",
-    "qa": "qa-ops",
+    "ops": "ops",
+    "devops": "ops",
+    "deployer": "ops",
+    "qa": "qa",
+    "tester": "qa",
 }
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
@@ -41,7 +42,7 @@ TECHLEAD_EXTRA_ALLOWED_EXACT = (
 TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
     r"^(?:README(?:[._-][a-zA-Z0-9_-]+)?|CHANGELOG|AGENTS|CLAUDE)\.md$"
 )
-QAOPS_ALLOWED_QA_PATH_RE = re.compile(
+QA_ALLOWED_QA_PATH_RE = re.compile(
     r"^(?:(?!_sdlc/)[a-zA-Z0-9._-]+/)?(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?$"
 )
 PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.[^/]+\.md$")
@@ -115,7 +116,7 @@ def emit_pre_tool_decision(
     """Emit PreToolUse permission response matching the target host's wire protocol.
 
     - `hard_deny=True`: Unconditional hard block across all 4 hosts (role boundary violations,
-      split-brain `_ref.md` writes, or Developer/QA-Ops tampering with `full/` / frozen paths).
+      split-brain `_ref.md` writes, or Developer/Ops/QA tampering with `full/` / frozen paths).
       Never bypassed by `GZDC_SDLC_ALLOW_PROTECTED=1` or headless `--dangerously-*` / `--yolo` flags.
     - `hard_deny=False`: Confirmable safety gate (`force_ask` on Antigravity, `ask` on Claude/Qwen,
       `deny` on Codex); can be pre-authorized across all 4 hosts via `GZDC_SDLC_ALLOW_PROTECTED=1`.
@@ -261,19 +262,30 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
             )
         return ""
 
-    if role == "qa-ops":
+    if role == "ops":
+        if clean in WORKSPACE_CLI_CONFIG_EXACT or any(
+            clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES
+        ):
+            return ""
+        return (
+            f"[gzdc-sdlc · Ops 角色门禁] 当前角色为 @Ops（多环境部署与数据库存量影响核查员），对仓库内所有业务源码、Sprint 任务表、原型及部署/数据库脚本强制只读（严禁写入 `{clean}`；"
+            "可写范围仅限本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 及系统 `/tmp/` 临时目录）。"
+            "若 `local`/`dev`/`uat` 部署发现需补充/修正 `03_Data` 迁移脚本或部署脚本报错，请直接通知 @Developer 修复（连续 2 次未通过则中断部署并通知 PO）；"
+            "若 `prd` 部署前发现需补 `03_Data` 迁移或部署报错，请立即中断并通知 PO 决策。"
+        )
+
+    if role == "qa":
         if (
             ACTIVE_SPRINT_FILE_RE.match(clean)
-            or QAOPS_ALLOWED_QA_PATH_RE.match(clean)
+            or QA_ALLOWED_QA_PATH_RE.match(clean)
             or clean in WORKSPACE_CLI_CONFIG_EXACT
             or any(clean.startswith(p) for p in WORKSPACE_CLI_CONFIG_PREFIXES)
         ):
             return ""
         return (
-            f"[gzdc-sdlc · QA-Ops 角色门禁] 当前角色为 @QA-Ops（独立审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署脚本 `{clean}`"
-            "（部署脚本由 @Developer 开发维护，@QA-Ops 仅负责执行并在异常时打回；"
-            "可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 验收状态、独立黑盒验收测试/报告目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
-            "发现业务或部署脚本缺陷请出具二合一验收报告并打回给 @Developer 修复。"
+            f"[gzdc-sdlc · QA 角色门禁] 当前角色为 @QA（独立代码审查与测试验证裁判），严禁修改业务源码、开发单元测试、原型或部署/数据库脚本 `{clean}`"
+            "（可写范围仅限 `_sdlc/scrum/sprint{x.y.z}.md` 任务状态流转与新增 `🐛 缺陷` 任务、独立黑盒验收测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、系统 `/tmp/` 以及本机 Workspace CLI 配置目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`）。"
+            "发现问题请在活跃 Sprint 新增 `🐛 缺陷` 任务（严重缺陷将原任务置为 `❌ 未通过`，小问题将原任务置为 `✅ 通过`）并派给 @Developer 修复。"
         )
 
     return ""

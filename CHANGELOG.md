@@ -5,6 +5,23 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-20
+
+### Added
+- **拆分原 `QA-Ops` 为独立的 `@Ops` 与 `@QA` 双角色，升级为 5 角色 × 4 平台 = 20 个插件包矩阵（`Solo` / `TechLead` / `Developer` / `Ops` / `QA`）**：
+  - 新增专职运维部署角色插件 **`gzdc-sdlc-Ops-{antigravity,claude,codex,qwen}`**（`gzdc-sdlc-ops-*`）与测试审查角色插件 **`gzdc-sdlc-QA-{antigravity,claude,codex,qwen}`**（`gzdc-sdlc-qa-*`），建立 `Developer 提测 -> Ops 检查 DB 存量影响并部署 Dev -> QA 审查实测 -> Ops 按指令部署 UAT/Prd -> QA 执行 Smoke Test -> Tech-Lead 归档收口` 标准协同链路（`solo` 单兵模式同步内置完全同构闭环）。
+  - 新增 **`gzdc-sdlc-ops` 技能**：在部署前只读对比 `delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）与目标环境数据库真实存量数据，检查是否需要补充或修正 `03_Data` 迁移脚本；`local`、`dev`、`uat` 免确认自动部署（若需补 `03_Data` 或部署脚本报错，不建 Sprint 任务直接通知 `@Developer` 修复，`@Developer` 连续修改 2 次仍未通过则中断部署并通知人类 PO）；`prd` 生产环境部署强制要求人类 PO 显式确认（若 `prd` 部署前发现存量数据仍需补 `03_Data` 迁移或部署报错，立即中断并通知 PO 决策）。
+
+### Changed
+- **重构 `gzdc-sdlc-qa` 为「不出冗余报告、缺陷直落 Sprint」闭环，并升级 Scrum 状态为 7 态（`📥 待排期` / `⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `❌ 未通过` / `✅ 通过` / `🟢 已上线`）**：
+  - `@QA`（及 `solo` 验收阶段）取消输出长篇二合一验收报告：无问题直接置为 `✅ 通过`；发现问题直接在活跃 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务——严重缺陷（影响功能使用、业务流转、数据正确性或安全）将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`。
+  - `Dev` 与 `UAT` 阶段新增的严重及轻微 `🐛 缺陷` 任务均自动派给 `@Developer` 在本迭代立即修复（修复严重缺陷重提时将 `🐛 缺陷` 单与原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；`Prd` Smoke Test 严格限定为无损只读检查，若发现异常录入 `🐛 缺陷` 单后立即通知人类 PO 决策（回滚或热修）。
+- **扩展五角色 Hook 硬门禁与 `UAT` 环境免确认放行**：
+  - `_sdlc_utils.py`、`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 新增 `ops` 与 `qa` 细粒度隔离：`ops` 对仓库内全部业务代码与 `_sdlc/` 文件 100% 硬门禁只读（仅允许写本机 CLI 配置目录与 `/tmp/`），同时保留 `solo` 与 `ops` 对 `prd` 部署的确认门禁并硬 `deny` `tech-lead` / `developer` / `qa` 执行 `prd` 部署；放行 `_sdlc/deploy/infra/uat/` 编排与 K8s `uat` 测试命名空间常规重建。
+
+### Removed
+- 移除旧合并角色目录 `gzdc-sdlc-QA-Ops-{antigravity,claude,codex,qwen}`（由 `gzdc-sdlc-Ops-*` 与 `gzdc-sdlc-QA-*` 完全接替）。
+
 ## [2.2.6] - 2026-12-19
 
 ### Fixed

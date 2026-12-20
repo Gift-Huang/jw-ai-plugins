@@ -1,81 +1,91 @@
-# 多 AI 角色组团协同开发指南（`1 Human PO + 3 Agents`）
+# 多 AI 角色组团协同开发指南（`1 Human PO + 4 Agents`）
 
 [← 返回个人开发版主页（`README.md`）](./README.md)
 
-本文档专门面向**「多 AI 机器人组团协同开发」**情景（例如在飞书群 / 企微群 / Slack 或多终端中，由 **1 名人类产品负责人 + 3 个专职 AI 角色** 协同完成软件研发全生命周期）。
+本文档专门面向**「多 AI 机器人组团协同开发」**情景（例如在飞书群 / 企微群 / Slack 或多服务器终端中，由 **1 名人类产品负责人 + 4 个专职 AI 角色** 协同完成软件研发、多环境部署与质量验收全生命周期）。
 
-> 如果你只是**一个人使用单个 AI 工具**开发项目，无需安装本页的角色拆分插件，直接返回 **[主页安装单人全栈版](./README.md)** 即可。
+> 如果你只是**一个人使用单个 AI 工具**开发项目，无需安装本页的角色拆分插件，直接返回 **[主页安装单人全栈版](./README.md)** 即可（单兵版已内置与多角色完全同构的 `Ops` 存量数据核查与 `QA` 缺陷建单闭环）。
 
 ---
 
-## 一、为什么多 AI 组团需要专门的角色插件？
+## 一、为什么多 AI 组团需要 4 个物理隔离的角色插件？
 
-遵循**「共享上下文且无利益冲突的岗位合并，存在运动员/裁判员冲突或生产高危权限的岗位隔离」**原则，我们将传统软件研发的 5 个技术岗位（项目经理、系统架构师、开发工程师、代码审查员、测试与测试服部署工程师）收敛为 **3 个独立 AI 角色**。
+遵循**「无利益冲突的岗位合并，存在运动员/裁判员冲突或环境/生产高危权限的岗位物理隔离」**原则，我们将传统软件研发的 6 个技术岗位（项目经理、系统架构师、全栈工程师、运维发布工程师、代码审查员、测试工程师）收敛为 **4 个独立 AI 角色**。
 
-如果给 3 个 AI 角色装同一套无权限区分的插件，很容易出现“架构师聊完顺手把代码写了”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库专门从同一套 `_sdlc/` 核心协议编译出 **3 套物理隔离的角色插件 × 4 大平台 = 12 个团队专用插件包**：
+如果给不同 AI 角色装同一套无权限区分的插件，很容易出现“架构师聊完顺手把代码写了”、“运维遇到部署报错擅自改生产脚本”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库从同一套 `_sdlc/` 核心协议编译出 **4 套物理隔离的角色插件 × 4 大平台 = 16 个团队专用插件包**：
 
 | 群内角色 | 合并承担的岗位 | 推荐 CLI 选型 | 内置组件（最小权限裁剪） | Python Hook 物理硬门禁（代码级防越权） |
 | :--- | :--- | :--- | :--- | :--- |
-| **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、终验测试环境效果、批准合并主干与正式上线 |
-| **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **禁止修改业务源码与单元测试**（允许写 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责向 PO 推荐确认 `devBranch`、技术/实施方案与新页面原型后派单） |
-| **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 已完成` |
-| **`@QA-Ops`**<br/>`QA-Ops` 插件 | Code Reviewer + 测试工程师 + 测试服部署执行员 | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署脚本（含 Shell 重定向/`sed -i`）全局强制只读**（部署脚本由 `@Developer` 开发，Ops 仅执行并在有问题时打回；仅允许更新 `sprint*.md` 状态、在 `e2e/`/`qa/`/`test-results/` 写独立验收测试与报告及在项目级 CLI 配置目录装配所需 MCP/Skill/Rule；全角色硬拦截篡改 `.role.*.md` 与 `hooks.json`/`gzdc-sdlc*` 门禁脚本）；禁止触碰 `prd` 生产部署 |
+| **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、批准 `Prd` 生产部署与上线归档、裁决生产异常或连续未收敛熔断 |
+| **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责确认 `devBranch`、方案与新页原型后派单，及上线确认后归档合流） |
+| **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署/SQL 脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **硬门禁禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 通过` |
+| **`@Ops`**<br/>`Ops` 插件 | 多环境部署执行员 + 数据库存量影响核查员 | `codex` / `qwen` / `agy` / `claude` | **1 Skill + 1 Subagent**<br/>`ops` + `release-gatekeeper` | **仓库全部业务代码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/`）100% 硬门禁只读**（仅允许写本机 CLI 配置目录装配 SSH/DB/K8s MCP 与 `/tmp/`）；`local/dev/uat` 免确认自动部署（需补 `03_Data` 或报错打回开发，连续 2 次未过熔断通知 PO）；**`prd` 部署强制要求 PO 确认**（`prd` 缺迁移或报错立即中断通知 PO） |
+| **`@QA`**<br/>`QA` 插件 | Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署与 DB 脚本全局强制只读，禁执行 `prd` 部署**；不出冗余报告，仅允许更新 `sprint*.md`（标 `✅ 通过` / `❌ 未通过` 及新增 `🐛 缺陷` 任务）、在 `e2e/`/`qa/`/`test-results/` 写独立黑盒测试脚本及配本机 CLI 目录 |
 
-### 12 个团队角色插件目录索引
+> **全局防越狱自保护**：所有非 `solo` 团队角色一律由 Hook 硬拦截修改 `.role.*.md` 角色身份锚点、`hooks.json` 及 `gzdc-sdlc*` 门禁脚本自身。
+
+### 16 个团队角色插件目录索引
 
 | 角色系列 | Antigravity (`agy`) | Claude Code (`claude`) | OpenAI Codex (`codex`) | Qwen Code (`qwen`) |
 | :--- | :--- | :--- | :--- | :--- |
 | **`@Tech-Lead`** | [`gzdc-sdlc-TechLead-antigravity`](./gzdc-sdlc-TechLead-antigravity/README.md) | [`gzdc-sdlc-TechLead-claude`](./gzdc-sdlc-TechLead-claude/README.md) | [`gzdc-sdlc-TechLead-codex`](./gzdc-sdlc-TechLead-codex/README.md) | [`gzdc-sdlc-TechLead-qwen`](./gzdc-sdlc-TechLead-qwen/README.md) |
 | **`@Developer`** | [`gzdc-sdlc-Developer-antigravity`](./gzdc-sdlc-Developer-antigravity/README.md) | [`gzdc-sdlc-Developer-claude`](./gzdc-sdlc-Developer-claude/README.md) | [`gzdc-sdlc-Developer-codex`](./gzdc-sdlc-Developer-codex/README.md) | [`gzdc-sdlc-Developer-qwen`](./gzdc-sdlc-Developer-qwen/README.md) |
-| **`@QA-Ops`** | [`gzdc-sdlc-QA-Ops-antigravity`](./gzdc-sdlc-QA-Ops-antigravity/README.md) | [`gzdc-sdlc-QA-Ops-claude`](./gzdc-sdlc-QA-Ops-claude/README.md) | [`gzdc-sdlc-QA-Ops-codex`](./gzdc-sdlc-QA-Ops-codex/README.md) | [`gzdc-sdlc-QA-Ops-qwen`](./gzdc-sdlc-QA-Ops-qwen/README.md) |
+| **`@Ops`** | [`gzdc-sdlc-Ops-antigravity`](./gzdc-sdlc-Ops-antigravity/README.md) | [`gzdc-sdlc-Ops-claude`](./gzdc-sdlc-Ops-claude/README.md) | [`gzdc-sdlc-Ops-codex`](./gzdc-sdlc-Ops-codex/README.md) | [`gzdc-sdlc-Ops-qwen`](./gzdc-sdlc-Ops-qwen/README.md) |
+| **`@QA`** | [`gzdc-sdlc-QA-antigravity`](./gzdc-sdlc-QA-antigravity/README.md) | [`gzdc-sdlc-QA-claude`](./gzdc-sdlc-QA-claude/README.md) | [`gzdc-sdlc-QA-codex`](./gzdc-sdlc-QA-codex/README.md) | [`gzdc-sdlc-QA-qwen`](./gzdc-sdlc-QA-qwen/README.md) |
 
 ---
 
-## 二、跨服务器（多机器）版本分支 `{x.y.z}`、本机 `.WorkTree` 隔离与串行 Git 接力工作流
+## 二、跨服务器（多机器）`Dev → Ops → QA → UAT/Prd → Tech-Lead` 接力工作流
 
-3 个角色通常部署在**不同的电脑或独立服务器**上，仅通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录（详见[主页目录结构说明](./README.md#三具体会在项目中发生什么_sdlc-目录结构)）：
-- **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、立即删除本机 worktree，并通过 `git push origin {x.y.z}` 推送远端；`@Tech-Lead` 与 `@QA-Ops` 在各自服务器上无需看到 `@Developer` 的 worktree。
-- **防卡旧版本分支三步同步**：`@Developer` 与 `@QA-Ops` 每次开工前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`，避免跨迭代时停留在上一版旧分支。
-- **弹性链式接力与角色别名解耦**：默认采用最省跳数的链式流转（`PO ↔ Tech-Lead → Developer → QA-Ops`，`REJECTED` 默认直连打回开发修复；连续 ≥ 2 轮未收敛或契约冲突时弹性升级 `Tech-Lead` / PO 裁决）；在多机器人群聊网关（如 `agent-hub`）中，各角色自动识别群上下文声明的角色机器人真实 `@名称` 或遵从用户当轮显式指定的交接对象，无需将机器人名称硬编码写死。
-- **原型 Web Server 自动覆盖预览（不改 Git 行为）**：`@Tech-Lead` 产出或更新 `_sdlc/design/<subproject>/` HTML 原型时，若尚未记录 Web Server 配置会先询问用户（本地文件夹或远程 IP + 文件夹），完成后自动将原型拷贝至 `<WebServer文件夹>/<subproject>/` 并覆盖已有文件，方便人类 PO 在线直开预览。
-- **Outline 模式跨机凭证说明**：若 Scrum 采用 Outline 云端模式，因 MCP Token 文件被 `.gitignore` 保护不入 Git，3 台服务器各自首次接入时均须在本机配好 `outline` MCP。
+4 个角色通常部署在**不同的电脑或独立服务器**上，通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录：
+- **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、删除本机 worktree，置为 `🔵 待验收` 并 `git push origin {x.y.z}` 转交 `@Ops`。
+- **防卡旧版本分支三步同步**：`@Developer`、`@Ops` 与 `@QA` 每次动作前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`。
+- **`@Ops` 存量数据预检与 2 次熔断**：`@Ops` 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据。`local / dev / uat` 免确认自动部署——若需补充/修补 `03_Data` 或部署脚本报错，不写 Sprint 任务直接通知 `@Developer` 修复（`@Developer` 修改 2 次仍未通过则中断部署并通知 PO）；`prd` 必须获 PO 显式确认，且一旦发现 `prd` 存量数据仍需补 `03_Data` 或部署报错，立即中断并通知 PO 决策。
+- **`@QA` 缺陷直落 Sprint 与 `✅ 通过 / ❌ 未通过` 7 态闭环**：`@QA` 不出冗长二合一报告——无问题直接置为 `✅ 通过`；发现问题直接在活跃 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`），在 `Dev/UAT` 阶段严重与小问题均自动派给 `@Developer` 本迭代立即修复（严重缺陷修复重提时连同原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；`Prd` 无损只读 Smoke Test 发现异常录入缺陷单后立即告警 PO 决策。
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor PO as 人类 PO
-    participant TL as @Tech-Lead (服务器 A · 总控与架构)
-    participant DEV as @Developer (服务器 B · 实现与自测)
-    participant QA as @QA-Ops (服务器 C · 独立审查与实测)
+    participant TL as @Tech-Lead (总控与架构)
+    participant DEV as @Developer (实现与自测)
+    participant OPS as @Ops (存量核查与多环境部署)
+    participant QA as @QA (独立审查与测试/冒烟)
 
-    PO->>TL: 初始化确认开发分支 devBranch 与远端 origin / 提出本 Sprint 目标
-    TL->>TL: git pull origin devBranch -> 切出/同步 {x.y.z} 分支 -> 同步 HTML 原型 + 在 sprint{x.y.z} 锁死第 8 列「实施详情」(⚪ 待开始)
-    TL-->>PO: 若属新功能/新页面/大幅改版/复杂流程图或方案留白，请 PO 预览拍板（既有页明确局部小改直接同步直通）
-    PO-->>TL: 拍板确认 (如命中前置确认门槛)
-    TL->>DEV: git commit & git push -u origin {x.y.z} -> 群内派单 @Developer
+    PO->>TL: 确认开发分支 devBranch / 提出本 Sprint 目标与拍板方案/新页原型
+    TL->>DEV: 切出 {x.y.z} 分支 -> 同步 HTML 原型 + 在 sprint{x.y.z} 锁死第 8 列「实施详情」(⚪ 待开始) -> git push 派单 @Developer
 
-    DEV->>DEV: git fetch -> 同步 devBranch 确认最新 {x.y.z} (清理本机已归档旧分支) -> 检出 origin/{x.y.z}
-    DEV->>DEV: 在服务器 B 本机 ../.WorkTree/<repo>/<TaskID> 建 worktree 开发代码+单测+delta/ -> pull 最新 {x.y.z} 后 merge 并删除本机 worktree
-    DEV->>QA: 自测全绿 + @gzdc-deliverable-auditor 确认本机无漏合 worktree -> 置为 🔵 待验收 -> git push origin {x.y.z} 通知 @QA-Ops
+    DEV->>DEV: 三步同步最新 {x.y.z} -> 在本机 ../.WorkTree/<repo>/<TaskID> 开发代码+单测+01_DDL/02_Seed/03_Data+infra -> merge 并清理 worktree
+    DEV->>OPS: 自测全绿 + auditor 核查 -> 置为 🔵 待验收 -> git push origin {x.y.z} 转交 @Ops
 
-    QA->>QA: git fetch -> 同步 devBranch 确认最新 {x.y.z} -> 检出 origin/{x.y.z} 审查 git diff (devBranch...{x.y.z}) + 部署 dev/local 实测
-    alt 发现缺陷或合规阻断 (REJECTED)
-        QA->>DEV: 状态退回 🟡 进行中 -> git push origin {x.y.z} -> 输出二合一验收报告打回 @Developer 在服务器 B .WorkTree 修复
-    else 审查与实测全部通过 (PASS)
-        QA->>PO: 状态改为 ✅ 已完成 -> git push origin {x.y.z} -> 输出二合一验收报告提请 PO 终验上线
+    OPS->>OPS: 三步同步最新 {x.y.z} -> 对比目标库真实存量数据与 delta/ 脚本
+    alt Dev 发现需补/修 03_Data 迁移或部署报错
+        OPS->>DEV: 不建 Sprint 单，直接通知 @Developer 更新 03_Data 或修脚本（连续修改 2 次未过则中断通知 PO）
+    else Dev 部署就绪
+        OPS->>QA: 免确认完成 Dev 部署 -> 通知 @QA 执行审查与实测
     end
 
-    PO->>TL: 确认已正式上线，批准归档收口
-    TL->>TL: git fetch & pull origin/{x.y.z} -> /gzdc-sdlc-archive (delta 合流 full + 归档 sprint + 建下个迭代) -> merge 回 devBranch + 打 {x.y.z} Tag + push 远端 devBranch + 删服务器 A 本地 {x.y.z} 分支
+    QA->>QA: 三步同步最新 {x.y.z} -> git diff (devBranch...{x.y.z}) 独立审查 + Dev 全量功能/接口/安全实测
+    alt 发现严重缺陷或小问题
+        QA->>DEV: 在 sprint{x.y.z} 新增 🐛 缺陷单（严重则原任务置 ❌ 未通过，小问题则原任务置 ✅ 通过）-> 自动派给 @Developer 本迭代立即修复（重走 Dev 部署与复测）
+    else 全部无问题 (✅ 通过)
+        QA->>PO: 全部任务置为 ✅ 通过 -> 通知推进 UAT / Prd 发布
+    end
+
+    PO->>OPS: 指令部署 UAT / 批准部署 Prd
+    OPS->>QA: 完成 UAT（免确认）或 Prd（PO 确认后）部署 -> 通知 @QA 执行 Smoke Test（Prd 缺迁移或报错则即刻中断通知 PO）
+    QA->>TL: UAT / Prd（无损只读）Smoke Test 通过（若 Prd 冒烟异常录入缺陷并立即通知 PO）-> 获 PO 上线确认后通知 @Tech-Lead
+    TL->>TL: 拉取最新 {x.y.z} -> /gzdc-sdlc-archive（合流 full + 归档 sprint + 建下个迭代 + merge 回 devBranch 打 Tag 推送并删本地 {x.y.z} 分支）
 ```
 
 ### 各角色日常调用速查
 
 | 当前角色 | 核心阶段 | 显式命令示例 | 自然语言派单 Prompt 示例 |
 | :--- | :--- | :--- | :--- |
-| **`@Tech-Lead`** | 初始化定 `devBranch` / 切 `{x.y.z}` 分支锁契约 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `从开发分支切出当前版本分支，为退款需求生成离线 HTML 原型，确认后在当前 sprint 锁死实施详情并推送版本分支派单` |
-| **`@Developer`** | `../.WorkTree` 按 Task 隔离编码、合并清理与提测 | `/gzdc-sdlc-scrum`<br/>`/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `切到当前版本分支 git pull，在项目同级 ../.WorkTree 按 Task 完成代码、增量 SQL 与单测，合并回版本分支并删除 worktree，置为 🔵 待验收后 git push` |
-| **`@QA-Ops`** | `{x.y.z}` 分支独立审查、测试服实测与二合一报告 | `/gzdc-sdlc-qa` | `切到当前版本分支 git pull，对 🔵 待验收 任务做独立 git diff 审查与测试服部署实测，更新状态推送版本分支后出具二合一验收报告` |
+| **`@Tech-Lead`** | 初始化定 `devBranch` / 切 `{x.y.z}` 分支锁契约 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `从开发分支切出当前版本分支，为退款需求生成离线 HTML 原型，确认方案后在当前 sprint 锁死实施详情并推送版本分支派单` |
+| **`@Developer`** | `../.WorkTree` 按 Task 隔离编码、修复缺陷与提测 | `/gzdc-sdlc-scrum`<br/>`/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `切到当前版本分支 git pull，在项目同级 ../.WorkTree 完成代码、增量 SQL、部署脚本与单测，合并清理 worktree 后置为 🔵 待验收并 git push 转交 @Ops` |
+| **`@Ops`** | 存量数据迁移影响核查与 `Dev / UAT / Prd` 部署 | `/gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 改动对目标库真实存量数据的影响并部署 Dev（或按指令部署 UAT / 获 PO 确认后部署 Prd），完成后通知 @QA` |
+| **`@QA`** | 独立审查、`Dev` 实测、`UAT/Prd` Smoke Test 与缺陷建单 | `/gzdc-sdlc-qa` | `对 @Ops 已部署到 Dev 的 🔵 待验收 任务做独立 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test），有问题直接在 Sprint 新增 🐛 缺陷单并更新通过/未通过状态` |
 | **`@Tech-Lead`** | 正式上线后归档、合入 `devBranch`、打 Tag 与删版本分支 | `/gzdc-sdlc-archive` | `人类 PO 已确认当前版本正式上线，请拉取最新版本分支，执行发版收口归档（合并回 devBranch、打 Tag、推送远端并删除本地版本分支）` |
 
 *(注：命令前缀在 Antigravity 与 Qwen Code 中为 `/`，在 Codex 中为 `$`，在 Claude Code 中为 `/<插件清单名>:`。)*
@@ -86,7 +96,7 @@ sequenceDiagram
 
 > **前置环境**：本机已安装 **Python 3.9+**（安全门禁脚本仅使用 Python 标准库，零第三方依赖）。
 >
-> **互斥启用提醒**：**每个机器人的 CLI 实例内仅安装启用它所属的那一个角色插件**（例如 `@Tech-Lead` 实例只装 `TechLead` 包，`@QA-Ops` 实例只装 `QA-Ops` 包，切勿在同一个 CLI 实例内同时启用多个角色包或与单人 `Solo` 包混装，避免多套 Hook 门禁叠加）。
+> **互斥启用提醒**：**每个机器人的 CLI 实例内仅安装启用它所属的那一个角色插件**（例如 `@Ops` 实例只装 `Ops` 包，`@QA` 实例只装 `QA` 包，切勿在同一个 CLI 实例内同时启用多个角色包或与单人 `Solo` 包混装，避免多套 Hook 门禁叠加）。
 
 ---
 
@@ -96,9 +106,10 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **`@Tech-Lead`** | `gzdc-sdlc-TechLead-antigravity` | `gzdc-sdlc-techlead-antigravity` |
 | **`@Developer`** | `gzdc-sdlc-Developer-antigravity` | `gzdc-sdlc-developer-antigravity` |
-| **`@QA-Ops`** | `gzdc-sdlc-QA-Ops-antigravity` | `gzdc-sdlc-qa-ops-antigravity` |
+| **`@Ops`** | `gzdc-sdlc-Ops-antigravity` | `gzdc-sdlc-ops-antigravity` |
+| **`@QA`** | `gzdc-sdlc-QA-antigravity` | `gzdc-sdlc-qa-antigravity` |
 
-- **从 GitHub 安装**（按机器人所属角色三选一）：
+- **从 GitHub 安装**（按机器人所属角色四选一）：
   ```bash
   # [@Tech-Lead]
   agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-TechLead-antigravity
@@ -106,8 +117,11 @@ sequenceDiagram
   # [@Developer]
   agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-Developer-antigravity
 
-  # [@QA-Ops]
-  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-QA-Ops-antigravity
+  # [@Ops]
+  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-Ops-antigravity
+
+  # [@QA]
+  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-QA-antigravity
   ```
 - **从 Gitee（国内镜像）安装** *(将 `<DIR>` 替换为上表对应目录名)*：
   ```bash
@@ -127,7 +141,7 @@ sequenceDiagram
   # 或 Gitee 国内镜像源
   claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git
   ```
-- **第 2 步：按机器人所属角色安装（三选一）**：
+- **第 2 步：按机器人所属角色安装（四选一）**：
   ```bash
   # [@Tech-Lead]
   claude plugin install gzdc-sdlc-techlead-claude@jw-ai-plugins
@@ -135,8 +149,11 @@ sequenceDiagram
   # [@Developer]
   claude plugin install gzdc-sdlc-developer-claude@jw-ai-plugins
 
-  # [@QA-Ops]
-  claude plugin install gzdc-sdlc-qa-ops-claude@jw-ai-plugins
+  # [@Ops]
+  claude plugin install gzdc-sdlc-ops-claude@jw-ai-plugins
+
+  # [@QA]
+  claude plugin install gzdc-sdlc-qa-claude@jw-ai-plugins
   ```
 - **日常管理**：`claude plugin list` · `claude plugin uninstall <插件名>`
 
@@ -152,7 +169,7 @@ sequenceDiagram
   # 或 Gitee 国内镜像源
   codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git
   ```
-- **第 2 步：按机器人所属角色安装（三选一）**：
+- **第 2 步：按机器人所属角色安装（四选一）**：
   ```bash
   # [@Tech-Lead]
   codex plugin add gzdc-sdlc-techlead-codex@jw-ai-plugins
@@ -160,8 +177,11 @@ sequenceDiagram
   # [@Developer]
   codex plugin add gzdc-sdlc-developer-codex@jw-ai-plugins
 
-  # [@QA-Ops]
-  codex plugin add gzdc-sdlc-qa-ops-codex@jw-ai-plugins
+  # [@Ops]
+  codex plugin add gzdc-sdlc-ops-codex@jw-ai-plugins
+
+  # [@QA]
+  codex plugin add gzdc-sdlc-qa-codex@jw-ai-plugins
   ```
 - **日常管理**：`codex plugin list` · `codex plugin marketplace upgrade` · `codex plugin remove <插件名>@jw-ai-plugins`
 
@@ -173,9 +193,10 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **`@Tech-Lead`** | `gzdc-sdlc-TechLead-qwen` | `gzdc-sdlc-techlead-qwen` |
 | **`@Developer`** | `gzdc-sdlc-Developer-qwen` | `gzdc-sdlc-developer-qwen` |
-| **`@QA-Ops`** | `gzdc-sdlc-QA-Ops-qwen` | `gzdc-sdlc-qa-ops-qwen` |
+| **`@Ops`** | `gzdc-sdlc-Ops-qwen` | `gzdc-sdlc-ops-qwen` |
+| **`@QA`** | `gzdc-sdlc-QA-qwen` | `gzdc-sdlc-qa-qwen` |
 
-- **从 GitHub 安装**（按机器人所属角色三选一）：
+- **从 GitHub 安装**（按机器人所属角色四选一）：
   ```bash
   # [@Tech-Lead]
   git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-TechLead-qwen && rm -rf /tmp/jw-ai-plugins
@@ -183,8 +204,11 @@ sequenceDiagram
   # [@Developer]
   git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-Developer-qwen && rm -rf /tmp/jw-ai-plugins
 
-  # [@QA-Ops]
-  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-QA-Ops-qwen && rm -rf /tmp/jw-ai-plugins
+  # [@Ops]
+  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-Ops-qwen && rm -rf /tmp/jw-ai-plugins
+
+  # [@QA]
+  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-QA-qwen && rm -rf /tmp/jw-ai-plugins
   ```
 - **从 Gitee（国内镜像）安装** *(将 `<DIR>` 替换为上表对应目录名)*：
   ```bash

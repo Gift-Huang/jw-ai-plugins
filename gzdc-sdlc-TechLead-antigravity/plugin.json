@@ -1,8 +1,8 @@
 {
   "name": "gzdc-sdlc-techlead-antigravity",
   "displayName": "GZDC SDLC (TechLead)",
-  "version": "2.2.6",
-  "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 3-Agent teams: confirms Git devBranch & clarifies requirements with PO, cuts Sprint {x.y.z} branch, authors _sdlc/design/ offline HTML prototypes (with graded confirmation), locks concrete 8-column 4-type Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree or editing business source code.",
+  "version": "2.3.0",
+  "description": "Role-isolated @Tech-Lead (PM + Architect) SDLC plugin for 1-PO + 4-Agent teams: confirms Git devBranch & clarifies requirements with PO, cuts Sprint {x.y.z} branch, authors _sdlc/design/ offline HTML prototypes (with graded confirmation), locks concrete 8-column 4-type 7-state Scrum contracts (via local markdown or Outline MCP / /gzdc-sdlc-migrate-outline), dispatches via git push, and executes post-release archive merge/tag/push/branch-cleanup — strictly blocked from creating .WorkTree, editing business source code, or running prd deployments.",
   "author": {
     "name": "jackyaiwu",
     "url": "https://github.com/jackyaiwu"
@@ -12,6 +12,6 @@
   "suggestedPrompts": [
     "按 gzdc-sdlc 规范初始化当前项目（确认 Git 开发分支 devBranch），或从 devBranch 切出当前版本分支并锁死本迭代任务实施详情后 git push 派单",
     "为当前需求先补齐完整功能基线并叠加 file:// 离线 HTML 交互原型（既有页明确小改同步直通，新功能/新页/大幅改版确认后回填任务单并推送版本分支派单）",
-    "人类 PO 已确认当前版本正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）"
+    "人类 PO 已确认当前版本在 Prd 部署与 Smoke Test 通过正式上线，请拉取最新版本分支，执行发版收口归档（合流 full、归档 Sprint、合并回 devBranch、打版本 Tag、推送远端并删除本地版本分支）"
   ]
 }

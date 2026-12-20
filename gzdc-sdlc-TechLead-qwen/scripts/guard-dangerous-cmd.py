@@ -1105,7 +1105,7 @@ def resolve_sdlc_target(
             )
             return matched_main, True, "/".join(wt_info[1][2:])
 
-    if raw_path.startswith(SAFE_SYS_TMP_PREFIXES):
+    if raw_path.startswith(SAFE_SYS_TMP_PREFIXES) or abs_posix.startswith(SAFE_SYS_TMP_PREFIXES):
         return "", False, ""
 
     fallback_root = roots[0] if roots else ""
@@ -1155,7 +1155,11 @@ def is_local_or_dev_compose_path(path_str: str) -> bool:
     if not norm or PROD_TOKEN_RE.search(norm):
         return False
     lower = norm.lower()
-    if "_sdlc/deploy/infra/local/" in lower or "_sdlc/deploy/infra/dev/" in lower:
+    if (
+        "_sdlc/deploy/infra/local/" in lower
+        or "_sdlc/deploy/infra/dev/" in lower
+        or "_sdlc/deploy/infra/uat/" in lower
+    ):
         return True
     if LOCAL_DEV_COMPOSE_FILE_RE.search(lower):
         return True
@@ -1194,6 +1198,7 @@ def is_local_or_dev_compose_invocation(compose_tokens: list[str], effective_cwd:
     return (
         "/_sdlc/deploy/infra/local/" in cwd_lower
         or "/_sdlc/deploy/infra/dev/" in cwd_lower
+        or "/_sdlc/deploy/infra/uat/" in cwd_lower
     )
 
 
@@ -1496,8 +1501,10 @@ def check_dangerous_kubectl_delete(sanitized_cmd: str) -> bool:
                         or not (
                             mf_norm.startswith("_sdlc/deploy/infra/local/")
                             or mf_norm.startswith("_sdlc/deploy/infra/dev/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/uat/")
                             or "/_sdlc/deploy/infra/local/" in mf_norm
                             or "/_sdlc/deploy/infra/dev/" in mf_norm
+                            or "/_sdlc/deploy/infra/uat/" in mf_norm
                         )
                     ):
                         all_local_dev_files = False
@@ -1822,7 +1829,7 @@ def check_git_destructive(
         sub_args = parts[g_idx + 1 :]
         in_worktree = bool(git_dir and is_task_worktree_dir(git_dir.replace("\\", "/"), wt_roots))
 
-        if subcmd == "worktree" and role in ("tech-lead", "qa-ops"):
+        if subcmd == "worktree" and role in ("tech-lead", "ops", "qa"):
             wt_action = next((a for a in sub_args if not a.startswith("-")), "")
             if wt_action in ("add", "remove", "move"):
                 hard_reasons.append(
@@ -1852,7 +1859,7 @@ def check_git_destructive(
                     and all(r.split(":")[-1].startswith("task/") for r in ref_args[1:])
                 )
                 if not is_safe_task_lease:
-                    if role in ("developer", "qa-ops"):
+                    if role in ("developer", "ops", "qa"):
                         hard_reasons.append(
                             f"角色 `{role}` 严禁对共享或主干分支执行强制推送 (git push --force)"
                         )
@@ -1883,9 +1890,9 @@ def check_workspace_path_bypasses(
         return manifest_cache[r]
 
     if is_prd_deploy_execution(sanitized_cmd):
-        if role in ("developer", "qa-ops"):
+        if role in ("tech-lead", "developer", "qa"):
             hard_reasons.append(
-                f"角色 `{role}` 严禁直接执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产发布须经人类 PO 批准）"
+                f"角色 `{role}` 严禁执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产环境部署由 @Ops 在获人类 PO 显式批准后执行）"
             )
         else:
             confirm_reasons.append("生产环境部署执行 (_sdlc/deploy/infra/prd)")
@@ -1900,7 +1907,7 @@ def check_workspace_path_bypasses(
         for fp in get_frozen_patterns(manifest):
             if matches_sdlc_pattern(rel, fp):
                 msg = f"Shell 命令触碰已冻结子项目 (`{fp}`)"
-                if role in ("developer", "qa-ops"):
+                if role in ("developer", "ops", "qa"):
                     hard_reasons.append(msg)
                 else:
                     confirm_reasons.append(msg)
@@ -1915,7 +1922,7 @@ def check_workspace_path_bypasses(
         manifest = get_cached_manifest(matched_root)
         for pat in get_protected_full_patterns(manifest):
             if matches_sdlc_pattern(rel_w, pat):
-                if role in ("developer", "qa-ops"):
+                if role in ("developer", "ops", "qa"):
                     hard_reasons.append(f"角色 `{role}` 严禁通过 Shell 写入/修改生产全量基线 (`{rel_w}`)")
                 elif not has_active_archive_lock(matched_root, manifest):
                     confirm_reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel_w}`)")

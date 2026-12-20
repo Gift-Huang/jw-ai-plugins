@@ -1,4 +1,4 @@
-# 02 - 端到端研发全生命周期实战流转指南 (v2.2 · Antigravity · @Developer 实现与自测版 · developer)
+# 02 - 端到端研发全生命周期实战流转指南 (v2.3 · Antigravity · @Developer 实现与自测版 · developer)
 
 本文档按研发时间线，展示 `gzdc-sdlc-Developer-antigravity` 在极简三域（`scrum` / `design` / `deploy`）下的完整闭环流转。
 
@@ -40,10 +40,11 @@ sequenceDiagram
     Main->>Main: 按依赖顺序为各 Task 在 ../.WorkTree/<repo>/<TaskID> 建 worktree 完成代码+增量脚本+测试 -> merge 回 1.2.3 -> 删除 worktree
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
-    Note over User,Sub: 阶段 4：提交前只读审计
-    Main->>Sub: 调用 gzdc-deliverable-auditor (校验双源一致性 / scrum / HTML / deploy)
-    Sub-->>Main: 返回 PASS 或 BLOCKED
-    Main->>Main: 修复 Blocker 直至 PASS
+    Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)
+    Main->>Sub: 调用 gzdc-deliverable-auditor (校验双源一致性 / scrum / HTML / deploy) -> PASS
+    Main->>Main: gzdc-sdlc-ops 核查目标库真实存量数据（需补 03_Data 则回 .WorkTree 补齐）并部署 Dev
+    Main->>Main: gzdc-sdlc-qa 执行 git diff 审查与实测（无问题置 ✅ 通过；有问题在 sprint 新增 🐛 缺陷单并标 ❌ 未通过/✅ 通过后修复）
+    Main->>Main: 按需部署 UAT / 经用户确认部署 Prd -> gzdc-sdlc-qa 执行 Smoke Test 确认全量 ✅ 通过
 
     Note over User,Sub: 阶段 5：发版把关与上线归档合流（Full 合流 + 归档 Sprint + Merge devBranch + Tag + Push + 删版本分支）
     Main->>Sub: 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO

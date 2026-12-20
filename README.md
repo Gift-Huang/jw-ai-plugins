@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.2.6](https://img.shields.io/badge/Version-2.2.6-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.3.0](https://img.shields.io/badge/Version-2.3.0-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。
@@ -30,8 +30,8 @@
 
 - **情景 1：个人使用 AI 工具做软件开发（默认推荐 · 本页介绍此模式）**
   1 名开发者配合 1 个全能 AI 工具包办需求对齐、原型设计、编码、增量部署脚本、自测与发版归档，直接阅读下文并安装四端全栈版插件（`gzdc-sdlc-antigravity` / `claude` / `codex` / `qwen`）即可。
-- **情景 2：多 AI 角色组团协同开发（`1 Human PO + 3 Agents` 角色隔离模式）**
-  如果你需要组建 `@Tech-Lead`（总控架构）、`@Developer`（实现自测）、`@QA-Ops`（独立审查与测试服实测）多个 AI 机器人组团分工、运动员/裁判员物理隔离并串行 `git pull / push` 接力开发，请点击查阅专门指南 👉 **[《多 AI 角色组团协同开发指南（角色专用插件与安装）》](./README_TEAM.md)**。
+- **情景 2：多 AI 角色组团协同开发（`1 Human PO + 4 Agents` 角色隔离模式）**
+  如果你需要组建 `@Tech-Lead`（总控架构）、`@Developer`（实现自测）、`@Ops`（存量数据核查与 Dev/UAT/Prd 多环境部署）、`@QA`（独立审查、实测/Smoke Test 与 Sprint 缺陷建单）多个 AI 机器人组团分工、运动员/裁判员物理隔离并串行 `git pull / push` 接力开发，请点击查阅专门指南 👉 **[《多 AI 角色组团协同开发指南（角色专用插件与安装）》](./README_TEAM.md)**。
 
 ---
 
@@ -64,7 +64,8 @@
         └── infra/
             ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
             ├── local/                       #    本地开发联调编排（如 docker-compose.yml）
-            ├── dev/                         #    测试环境部署脚本与配置
+            ├── dev/                         #    开发测试环境部署脚本与配置
+            ├── uat/                         #    （按需）UAT 验收环境部署脚本与配置
             └── prd/                         #    生产环境部署配置（如 K8s 清单，按需启用 full/ + delta/{x.y.z}/ 双轨）
 ```
 
@@ -88,10 +89,11 @@
 | **4. 整 Sprint `.WorkTree` 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐未决「实施详情」与 UI 原型；敲定后从开发分支切出 `{x.y.z}`，按依赖顺序为各 Task 在 `../.WorkTree` 隔离开发、逐个合并回本地 `{x.y.z}` 并清理 worktree，途中零追问。 |
 | **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |
 | **6. 本地 Scrum 迁移至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 `scrum/` 全部页面与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md` 云端模式。 |
-| **7. 提交前合规自检与实测验收** | `@gzdc-deliverable-auditor`<br/>`/gzdc-sdlc-qa` | `提交代码前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置一致性、冻结端零触碰、Sprint 任务状态同步、HTML 原型离线可用性、`full/` 基线完整性与密钥脱敏；按需执行测试服部署实测。 |
-| **8. 发版把关与上线归档合流** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` → ④（启用 Git 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支。 |
+| **7. 存量数据核查与多环境部署** | `/gzdc-sdlc-ops` | `检查当前版本 DB 改动对目标库真实存量数据的影响，并部署到 Dev（或 UAT / Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 更新），`local / dev / uat` 免确认自动部署，`prd` 经用户确认后执行。 |
+| **8. 提交前审计、实测/冒烟与缺陷闭环** | `@gzdc-deliverable-auditor`<br/>`/gzdc-sdlc-qa` | `对当前已部署任务执行独立 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test）` | 只读核查 `_sdlc/` 三域完整性与 `git diff`；不出冗余报告，无问题置为 `✅ 通过`，发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并闭环修复。 |
+| **9. 发版把关与上线归档合流** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单（确保全量上线条目均为 `✅ 通过` 且无 `❌ 未通过`）；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` → ④（启用 Git 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支。 |
 
-> 想深入了解内部 8 条核心铁律、8 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
+> 想深入了解内部 8 条核心铁律、9 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
 > [Antigravity 全景文档](./gzdc-sdlc-antigravity/_doc/README.md) · [Claude Code 全景文档](./gzdc-sdlc-claude/_doc/README.md) · [OpenAI Codex 全景文档](./gzdc-sdlc-codex/_doc/README.md) · [Qwen Code 全景文档](./gzdc-sdlc-qwen/_doc/README.md)
 
 ---

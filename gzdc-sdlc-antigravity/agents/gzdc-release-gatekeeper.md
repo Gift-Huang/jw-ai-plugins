@@ -23,7 +23,7 @@ tools: [read_file, run_command, manage_task]
 
 ## 模式 1：`pre-release`（发版前 Go / No-Go 核验）
 逐项检查：
-1. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP `fetch` 读取 `_sdlc/scrum/_ref.md` 指向的远端页面）中本版本计划上线的任务状态均已为 `✅ 已完成`（若仍处于 `🔵 待验收`，须先完成独立 QA 验收；若有延期未完成任务，须确认已移出或明确标注在归档前迁往下一版本）。
+1. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP `fetch` 读取 `_sdlc/scrum/_ref.md` 指向的远端页面）中本版本计划上线的任务（含 `@QA` 在验收期新增的 `🐛 缺陷` 任务）状态均已为 **`✅ 通过`**，且**不存在任何 `❌ 未通过` 阻断任务**（若仍处于 `🔵 待验收`，须先经 `@Ops` 部署并由 `@QA` 完成验收；若有经 PO 批准延期的未完成任务，须确认已移出或明确标注在归档前迁往下一版本）。
 2. **环境 Infra 就绪**：目标环境在 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 原路径）下的部署配置与 `dockerfiles/` 齐备。
 3. **DB 与双轨 Infra 增量就绪**：
    - 未提前修改任何内外部 `full/` 基线；
@@ -42,7 +42,7 @@ tools: [read_file, run_command, manage_task]
 2. **Sprint 归档与延期任务零遗漏验证**（按本地模式或 Outline 模式核验）：
    - **本地模式**：`_sdlc/scrum/completed/sprint{x.y.z}.md` 存在，原 `_sdlc/scrum/sprint{x.y.z}.md` 已移出，`_sdlc/scrum/README.md` 已更新为 `🟢 已上线` 并补齐上线日期；
    - **Outline 模式**：通过 `outline` MCP `fetch` 核验 `sprint{x.y.z}` 已移入 `completed` 父文档下（图标为 `🏁`），`迭代管理` 总览页已更新为 `🟢 已上线` 并补齐上线日期；
-   - 归档页内**所有条目状态均为 `🟢 已上线`**（确认无残留 `⚪ 待开始`/`🟡 进行中`/`🔵 待验收` 的延期或未验任务被误埋没在归档页里），且**原「类型」与「优先级」未被覆盖篡改**。
+   - 归档页内**所有条目状态均为 `🟢 已上线`**（确认无残留 `⚪ 待开始`/`🟡 进行中`/`🔵 待验收`/`❌ 未通过` 的延期或未过任务被误埋没在归档页里），且**原「类型」与「优先级」未被覆盖篡改**。
 3. **下一版本自动接续与版本号一致性验证**：
    - 按十进制逢 9 进 1 生成的下一版本活跃 `sprint{next}` 已就绪（本地存在 `_sdlc/scrum/sprint{next}.md`；Outline 模式下远端 `迭代管理` 下存在 `sprint{next}` 且本地 `_sdlc/scrum/_ref.md` 已同步更新活跃迭代 ID）；
    - 已启用的 DB 与双轨 Infra 下已建好空的 `delta/{next}/` 目录（无空文件）；

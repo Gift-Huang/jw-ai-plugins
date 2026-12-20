@@ -4,14 +4,15 @@
 
 ## 仓库架构说明
 
-本仓库采用 **「单一共享核心 + 四平台 × 四角色矩阵构建产物」** 架构：
+本仓库采用 **「单一共享核心 + 四平台 × 五角色矩阵构建产物」** 架构：
 
 - **`core/gzdc-sdlc/`**：唯一维护源码（通用 Skills、Rules、多端与多角色兼容 Python Hook 脚本、Subagent 定义与设计文档）。
-- **`scripts/build_targets.py`**：零依赖构建脚本，负责将 `core/gzdc-sdlc/` 编译为 **4 种角色 × 4 大平台 = 16 个独立插件目录**：
+- **`scripts/build_targets.py`**：零依赖构建脚本，负责将 `core/gzdc-sdlc/` 编译为 **5 种角色 × 4 大平台 = 20 个独立插件目录**：
   - **单兵全栈版 (`solo`)**：`gzdc-sdlc-{antigravity,claude,codex,qwen}/`
   - **总控与架构版 (`tech-lead`)**：`gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}/`
   - **实现与自测版 (`developer`)**：`gzdc-sdlc-Developer-{antigravity,claude,codex,qwen}/`
-  - **守门与验证版 (`qa-ops`)**：`gzdc-sdlc-QA-Ops-{antigravity,claude,codex,qwen}/`
+  - **部署与存量核查版 (`ops`)**：`gzdc-sdlc-Ops-{antigravity,claude,codex,qwen}/`
+  - **独立审查与测试版 (`qa`)**：`gzdc-sdlc-QA-{antigravity,claude,codex,qwen}/`
   - 以及多插件索引 `.claude-plugin/marketplace.json`（Claude Code）与 `.agents/plugins/marketplace.json`（OpenAI Codex）。
 
 > **重要约定**：请勿直接手工修改任何 `gzdc-sdlc-*` 生成目录下的文件；所有改动请在 `core/gzdc-sdlc/` 或 `scripts/build_targets.py` 中完成并重新执行构建。
@@ -19,12 +20,12 @@
 ## 提交 Pull Request
 
 1. Fork 本仓库并创建特性分支（如 `feat/xxx` 或 `fix/xxx`）。
-2. 修改 `core/gzdc-sdlc/` 或 `scripts/build_targets.py` 后，重新构建全部 16 个目标产物并校验同步状态：
+2. 修改 `core/gzdc-sdlc/` 或 `scripts/build_targets.py` 后，重新构建全部 20 个目标产物并校验同步状态：
    ```bash
    python3 scripts/build_targets.py
    python3 scripts/build_targets.py --check
    ```
-3. 运行全套单元测试（覆盖 Antigravity、Claude Code、Codex、Qwen Code 四端协议及四角色读写/Shell 边界门禁），确保全部通过：
+3. 运行全套单元测试（覆盖 Antigravity、Claude Code、Codex、Qwen Code 四端协议及五角色读写/Shell 边界门禁），确保全部通过：
    ```bash
    python3 -m unittest discover -s tests -v
    ```

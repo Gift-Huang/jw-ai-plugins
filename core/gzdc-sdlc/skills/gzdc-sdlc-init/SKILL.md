@@ -41,7 +41,7 @@ description: >-
 4. **原型预览 Web Server（`designPreview` · 必问，确保用户一开始就能看到原型）**：
    - 询问用户是否配置原型在线预览 Web Server 目录（`remote` 远程服务器 `[用户名@]IP` + 目录 + 可选 `previewUrl`；`local` 本机目录 + 可选 `previewUrl`；或 `none` 仅本机打开），确认后同步写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。
 5. **起始 / 当前基准版本号**：统一纯数字 `{x.y.z}`（全新项目推荐 `0.1.0`；已有项目推荐从 `git tag` 或存量 `delta/` 提取的版本号）。
-6. **数据库实例与部署环境**：数据库实例名（推荐 `main`，无数据库项目确认设为 `none`）及环境列表（如 `local` 或 `local, dev, prd`）。
+6. **数据库实例与部署环境**：数据库实例名（推荐 `main`，无数据库项目确认设为 `none`）及环境列表（如 `local` 或 `local, dev, uat, prd`）。
 7. **Scrum 敏捷计划托管方式（Outline 云端 vs 本地文件）**：
    - 询问用户是否使用 **Outline**（`https://github.com/outline/outline`，如团队自建 `https://outline.example.com`）管理 Scrum，还是使用**本地 `_sdlc/scrum/` 目录**；
    - **若用户选择使用 Outline**：

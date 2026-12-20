@@ -18,7 +18,7 @@ description: >-
 ## 阶段 A：发版前把关（Pre-Release）
 
 正式发布前，调用 **`gzdc-release-gatekeeper`**（模式：`pre-release`）核验：
-- 当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或 `_sdlc/scrum/_ref.md` 指向的 Outline 页面）中计划本版本发布的任务均已 `✅ 已完成`（若有延期任务已确认迁出方案）；
+- 当前活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或 `_sdlc/scrum/_ref.md` 指向的 Outline 页面）中计划本版本发布的任务（含 `@QA` 新增的 `🐛 缺陷` 任务）均已为 **`✅ 通过`**，且**无任何 `❌ 未通过` 阻断条目**（若有经 PO 批准延期的未完成任务已确认迁出方案）；
 - 目标环境在 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 原路径）下的部署脚本齐备；
 - （若启用数据库）`deploy/db/` 与启用了双轨的 `deploy/infra/` 下的 `delta/{x.y.z}/` 脚本完整、无空文件且无明文密钥。
 
@@ -26,7 +26,7 @@ description: >-
 
 ## 阶段 B：确认上线后收口归档（Post-Release · 仅 `solo` / `@Tech-Lead` 执行）
 
-> **前置同步（`git.enabled: true` 时必做）**：动手改任何归档文件前，先切换到本次归档的纯数字版本分支 `{x.y.z}`——若存在远端分支（如多角色运行在不同电脑/服务器），**必须先执行 `git fetch origin --prune && git checkout {x.y.z} && git pull origin {x.y.z}`** 拉取 `@Developer` 已从其机器 worktree 合并推送的代码与 `@QA-Ops` 最终验收状态；同时在本机执行 `git worktree list` 确认本机无残留未合并 worktree（`solo` 同机模式必查；多角色异机模式下 `.WorkTree` 仅在 `@Developer` 机器上创建并已在提测前合并清理）。
+> **前置同步（`git.enabled: true` 时必做）**：动手改任何归档文件前，先切换到本次归档的纯数字版本分支 `{x.y.z}`——若存在远端分支（如多角色运行在不同电脑/服务器），**必须先执行 `git fetch origin --prune && git checkout {x.y.z} && git pull origin {x.y.z}`** 拉取 `@Developer` 已从其机器 worktree 合并推送的代码与 `@QA` 最终验收状态（确认 `@Ops` 完成 `Prd` 部署且 `@QA` 的 `Prd` Smoke Test 已通过）；同时在本机执行 `git worktree list` 确认本机无残留未合并 worktree（`solo` 同机模式必查；多角色异机模式下 `.WorkTree` 仅在 `@Developer` 机器上创建并已在提测前合并清理）。
 
 ### 第 1 步：DB 与双轨 Infra 的 Delta 合流至 Full
 遍历已启用的数据库实例（若 `数据库实例: none` 则跳过 DB 合流）与启用了 `full/delta` 双轨的 Infra 目录（若存在 `_ref.md`，在其指向的原物理路径执行合流）：
@@ -41,7 +41,7 @@ description: >-
 > 注：为同时兼容桌面交互式终端与飞书等无头（Headless）长连接环境，`solo` 或 `@Tech-Lead` 在已获人类 PO 明确批准上线、正式开始合流 `full/` 前，可先写入临时归档锁 `_sdlc/.archive-lock`（内容为当前待归档版本号 `{x.y.z}`），`guard-sdlc-paths.py` 与 `guard-dangerous-cmd.py` 校验归档锁有效后将免弹窗放行 `full/` 合流写入；**合流步骤一结束，必须立即删除 `_sdlc/.archive-lock`**（例如执行 `rm _sdlc/.archive-lock`，注意不加 `-rf`/`-f`，严禁将 `.archive-lock` 提交入库）。
 
 ### 第 2 步：延期任务迁出与 Sprint 归档（区分本地模式与 Outline 模式）
-1. **先迁出未上线延期任务（防埋没丢失）**：检查活跃 `sprint{x.y.z}` 中是否存在未随本次版本上线的延期条目（如 `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`）；若有，**必须先将其移入下一版本 `sprint{next}`（或退回 `Backlog` 并置为 `📥 待排期`，严格保持其已锁定的任务 ID 不变）**。
+1. **先迁出未上线延期任务（防埋没丢失）**：检查活跃 `sprint{x.y.z}` 中是否存在未随本次版本上线的延期条目（如 `⚪ 待开始` / `🟡 进行中` / `🔵 待验收`；注：若存在 `❌ 未通过` 条目，必须先修复验过或经人类 PO 显式裁决延期迁出）；若有延期条目，**必须先将其移入下一版本 `sprint{next}`（或退回 `Backlog` 并置为 `📥 待排期`，严格保持其已锁定的任务 ID 不变）**。
 2. 将 `sprint{x.y.z}` 中所有本次实际发布条目的「状态」改为 `🟢 已上线`（**严格保持原「类型」与「优先级」不变**）。
 3. **归档移动**：
    - **本地模式（无 `_sdlc/scrum/_ref.md`）**：将 `sprint{x.y.z}.md` 移入 `_sdlc/scrum/completed/sprint{x.y.z}.md`，并更新 `_sdlc/scrum/README.md` 状态（`🟢 已上线`）、上线日期与归档链接。

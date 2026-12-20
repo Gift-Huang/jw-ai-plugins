@@ -1,0 +1,55 @@
+{
+  "name": "gzdc-sdlc-ops-qwen",
+  "version": "2.3.0",
+  "description": "Role-isolated @Ops (Multi-Env Deployer + Live DB Impact Checker) SDLC plugin for 1-PO + 4-Agent teams: pulls Sprint {x.y.z}, verifies delta/{x.y.z}/ DB changes against target DB live data before deploying, auto-deploys local/dev/uat without confirmation (bouncing 03_Data migration gaps or script errors back to @Developer with a 2-attempt circuit breaker to PO), deploys prd with explicit PO confirmation (aborting to PO on any prd migration gap or error), and hands off to @QA — 100% read-only on all repository files.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "sdlc-session-context",
+            "command": "python3 -B \"${extensionPath}/scripts/session-context.py\" --host qwen --role ops",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit|Edit|MultiEdit|Write|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-write",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ops --mode write",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "read_file|glob|grep_search|list_directory|Read|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-sdlc-paths-read",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-sdlc-paths.py\" --host qwen --role ops --mode read",
+            "timeout": 5000
+          }
+        ]
+      },
+      {
+        "matcher": "run_shell_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "guard-dangerous-cmd",
+            "command": "python3 -B \"${extensionPath}/scripts/guard-dangerous-cmd.py\" --host qwen --role ops",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

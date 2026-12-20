@@ -24,10 +24,11 @@ QWEN_DIR = REPO_ROOT / "gzdc-sdlc-qwen"
 
 HOSTS = ("antigravity", "claude", "codex", "qwen")
 ROLES_META = (
-    ("solo", "", "", 8, 3),
+    ("solo", "", "", 9, 3),
     ("tech-lead", "TechLead-", "techlead-", 5, 3),
     ("developer", "Developer-", "developer-", 3, 1),
-    ("qa-ops", "QA-Ops-", "qa-ops-", 1, 2),
+    ("ops", "Ops-", "ops-", 1, 1),
+    ("qa", "QA-", "qa-", 1, 2),
 )
 
 STRICT_KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -86,7 +87,11 @@ class TestBuildAndManifests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
-    def test_all_16_targets_exist_with_no_unresolved_tokens_and_role_subsets(self) -> None:
+    def test_all_20_targets_exist_with_no_unresolved_tokens_and_role_subsets(self) -> None:
+        for host in HOSTS:
+            stale_dir = REPO_ROOT / f"gzdc-sdlc-QA-Ops-{host}"
+            self.assertFalse(stale_dir.exists(), f"Obsolete QA-Ops directory should be removed: {stale_dir}")
+
         for role, dir_infix, manifest_infix, expected_skills, expected_agents in ROLES_META:
             for host in HOSTS:
                 dir_name = f"gzdc-sdlc-{dir_infix}{host}"
@@ -133,20 +138,34 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertIn("默认免出", rules_md)
                 self.assertIn("就近挂载于对应业务功能局部容器内", rules_md)
 
-                # Auditor must enforce baseline completeness, default-exempt topological gating, contextual link co-location, and 8-column 4-type Scrum
-                auditor_path = (
-                    target_dir / "agents" / "gzdc-deliverable-auditor.toml"
-                    if host == "codex"
-                    else target_dir / "agents" / "gzdc-deliverable-auditor.md"
-                )
-                auditor_text = auditor_path.read_text(encoding="utf-8")
-                self.assertIn("完整存量页面骨架", auditor_text)
-                self.assertIn("单向线性序列", auditor_text)
-                self.assertIn("浅层确定性分流", auditor_text)
-                self.assertIn("深层嵌套决策拓扑", auditor_text)
-                self.assertIn("内聚挂载于目标业务功能单元的局部视图容器内", auditor_text)
-                self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
-                self.assertIn("🛡️ 安全", auditor_text)
+                # Auditor (packaged in solo, tech-lead, developer, qa)
+                if role in ("solo", "tech-lead", "developer", "qa"):
+                    auditor_path = (
+                        target_dir / "agents" / "gzdc-deliverable-auditor.toml"
+                        if host == "codex"
+                        else target_dir / "agents" / "gzdc-deliverable-auditor.md"
+                    )
+                    auditor_text = auditor_path.read_text(encoding="utf-8")
+                    self.assertIn("完整存量页面骨架", auditor_text)
+                    self.assertIn("单向线性序列", auditor_text)
+                    self.assertIn("浅层确定性分流", auditor_text)
+                    self.assertIn("深层嵌套决策拓扑", auditor_text)
+                    self.assertIn("内聚挂载于目标业务功能单元的局部视图容器内", auditor_text)
+                    self.assertIn("任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情", auditor_text)
+                    self.assertIn("🛡️ 安全", auditor_text)
+                    self.assertIn("✅ 通过", auditor_text)
+                    self.assertIn("❌ 未通过", auditor_text)
+
+                # Release gatekeeper (packaged in solo, tech-lead, ops, qa)
+                if role in ("solo", "tech-lead", "ops", "qa"):
+                    gate_path = (
+                        target_dir / "agents" / "gzdc-release-gatekeeper.toml"
+                        if host == "codex"
+                        else target_dir / "agents" / "gzdc-release-gatekeeper.md"
+                    )
+                    gate_text = gate_path.read_text(encoding="utf-8")
+                    self.assertIn("✅ 通过", gate_text)
+                    self.assertIn("❌ 未通过", gate_text)
 
                 # Design skill (packaged in solo and tech-lead)
                 if role in ("solo", "tech-lead"):
@@ -190,12 +209,25 @@ class TestBuildAndManifests(unittest.TestCase):
                     for item_type in ("✨ 需求", "🐛 缺陷", "🔧 优化", "🛡️ 安全"):
                         self.assertIn(item_type, scrum_md)
 
-                # QA skill (packaged in solo and qa-ops)
-                if role in ("solo", "qa-ops"):
+                # Ops skill (packaged in solo and ops)
+                if role in ("solo", "ops"):
+                    ops_md = (
+                        target_dir / "skills" / "gzdc-sdlc-ops" / "SKILL.md"
+                    ).read_text(encoding="utf-8")
+                    self.assertIn("03_Data", ops_md)
+                    self.assertIn("修改 2 次", ops_md)
+                    self.assertIn("Smoke Test", ops_md)
+
+                # QA skill (packaged in solo and qa)
+                if role in ("solo", "qa"):
                     qa_md = (
                         target_dir / "skills" / "gzdc-sdlc-qa" / "SKILL.md"
                     ).read_text(encoding="utf-8")
                     self.assertIn("负向验证", qa_md)
+                    self.assertIn("🐛 缺陷", qa_md)
+                    self.assertIn("❌ 未通过", qa_md)
+                    self.assertIn("✅ 通过", qa_md)
+                    self.assertIn("Smoke Test", qa_md)
 
     def test_antigravity_manifests_all_roles(self) -> None:
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
@@ -214,7 +246,7 @@ class TestBuildAndManifests(unittest.TestCase):
 
     def test_claude_manifests_and_marketplace_all_roles(self) -> None:
         mjson = json.loads((REPO_ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(mjson["plugins"]), 4)
+        self.assertEqual(len(mjson["plugins"]), 5)
         by_name = {entry["name"]: entry for entry in mjson["plugins"]}
 
         for role, dir_infix, manifest_infix, _, _ in ROLES_META:
@@ -250,15 +282,15 @@ class TestBuildAndManifests(unittest.TestCase):
 
             md_agents = sorted((tdir / "agents").glob("*.md"))
             self.assertEqual(len(md_agents), expected_agents)
-            auditor = (tdir / "agents" / "gzdc-deliverable-auditor.md").read_text(encoding="utf-8")
-            self.assertIn("disallowedTools:", auditor)
-            self.assertIn("- write_file", auditor)
-            self.assertIn("- edit", auditor)
+            sample_ro_agent = md_agents[0].read_text(encoding="utf-8")
+            self.assertIn("disallowedTools:", sample_ro_agent)
+            self.assertIn("- write_file", sample_ro_agent)
+            self.assertIn("- edit", sample_ro_agent)
 
     def test_codex_manifests_toml_agents_and_installer(self) -> None:
         mjson = json.loads((REPO_ROOT / ".agents" / "plugins" / "marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(mjson["name"], "jw-ai-plugins")
-        self.assertEqual(len(mjson["plugins"]), 4)
+        self.assertEqual(len(mjson["plugins"]), 5)
         by_name = {entry["name"]: entry for entry in mjson["plugins"]}
 
         for role, dir_infix, manifest_infix, expected_skills, expected_agents in ROLES_META:
@@ -458,13 +490,14 @@ class TestSessionContextHook(unittest.TestCase):
 
     def test_role_specific_git_session_guidance_no_gate_conflict(self) -> None:
         dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
-        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-Ops-antigravity"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
         tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
 
         with tempfile.TemporaryDirectory() as tmp:
-            # Unconfigured git: Developer & QA-Ops must NOT be instructed to write manifest.json
+            # Unconfigured git: Developer, Ops & QA must NOT be instructed to write manifest.json
             root = create_sdlc_repo(Path(tmp), manifest={"currentVersion": "1.0.3"})
-            for role, pdir in (("developer", dev_agy), ("qa-ops", qa_agy)):
+            for role, pdir in (("developer", dev_agy), ("ops", ops_agy), ("qa", qa_agy)):
                 res = run_hook(
                     pdir,
                     "session-context.py",
@@ -498,11 +531,19 @@ class TestSessionContextHook(unittest.TestCase):
             self.assertIn("建 worktree 独立开发并合并回本机 `1.0.3`", msg_dev)
             self.assertIn("不执行归档合入 `develop`", msg_dev)
 
+            msg_ops = run_hook(
+                ops_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "ops"]
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("git fetch origin --prune", msg_ops)
+            self.assertIn("核查 DB 存量数据影响", msg_ops)
+            self.assertIn("不改任何仓库文件", msg_ops)
+
             msg_qa = run_hook(
-                qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa-ops"]
+                qa_agy, "session-context.py", {"cwd": str(root)}, ["--host", "antigravity", "--role", "qa"]
             )["injectSteps"][0]["systemMessage"]["systemMessage"]
             self.assertIn("git fetch origin --prune", msg_qa)
             self.assertIn("对比 `develop...1.0.3` 独立审查", msg_qa)
+            self.assertIn("新增 `🐛 缺陷` 任务", msg_qa)
             self.assertIn("不建 worktree、不改业务源码", msg_qa)
 
     def test_git_worktree_and_archive_rules_propagated_across_all_16_targets(self) -> None:
@@ -556,19 +597,23 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmpdir.cleanup()
 
-    def test_non_sdlc_repo_allowed_even_under_strict_qa_role(self) -> None:
+    def test_non_sdlc_repo_allowed_even_under_strict_ops_and_qa_roles(self) -> None:
         with tempfile.TemporaryDirectory() as plain:
             payload = {
                 "cwd": plain,
                 "toolCall": {"name": "write_file", "args": {"Path": os.path.join(plain, "a.py")}},
             }
-            res = run_hook(
-                REPO_ROOT / "gzdc-sdlc-QA-Ops-antigravity",
-                "guard-sdlc-paths.py",
-                payload,
-                ["--host", "antigravity", "--role", "qa-ops", "--mode", "write"],
-            )
-            self.assertEqual(res["decision"], "allow")
+            for rname, rdir in (
+                ("ops", REPO_ROOT / "gzdc-sdlc-Ops-antigravity"),
+                ("qa", REPO_ROOT / "gzdc-sdlc-QA-antigravity"),
+            ):
+                res = run_hook(
+                    rdir,
+                    "guard-sdlc-paths.py",
+                    payload,
+                    ["--host", "antigravity", "--role", rname, "--mode", "write"],
+                )
+                self.assertEqual(res["decision"], "allow")
 
     def test_qwen_read_and_write_tool_keys(self) -> None:
         # Qwen read_file / list_directory using absolute_path or dir_path on frozen subproject -> ask
@@ -679,9 +724,66 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
             )
             self.assertIn("Developer 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
-    def test_qa_ops_role_strict_readonly_except_active_sprint_qa_dirs_and_tmp(self) -> None:
-        qa_dir = REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"
-        # Allowed: updating active sprint1.0.0.md acceptance status, standalone black-box QA/E2E dirs, workspace CLI configs, & /tmp scratch
+    def test_ops_role_100_percent_repo_readonly_except_cli_configs_and_tmp(self) -> None:
+        ops_dir = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        # Allowed: workspace CLI configs & /tmp scratch
+        for allowed_rel in (
+            ".agents/mcp_config.json",
+            ".agents/skills/ssh-deploy/SKILL.md",
+            ".agents/rules/env-hosts.md",
+            ".codex/config.toml",
+            ".qwen/settings.json",
+            ".claude/settings.json",
+            ".mcp.json",
+        ):
+            patch = f"*** Begin Patch\n*** Update File: {allowed_rel}\n@@\n+ok\n*** End Patch\n"
+            res_ok = run_hook(
+                ops_dir,
+                "guard-sdlc-paths.py",
+                {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                ["--host", "codex", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_ok, {}, f"Ops should allow workspace CLI config write: {allowed_rel}")
+
+        res_tmp = run_hook(
+            ops_dir,
+            "guard-sdlc-paths.py",
+            {"cwd": str(self.root), "tool_name": "Write", "tool_input": {"file_path": "/tmp/ops_deploy.log"}},
+            ["--host", "codex", "--role", "ops", "--mode", "write"],
+        )
+        self.assertEqual(res_tmp, {})
+
+        # Blocked: EVERY repo file including sprint*.md, 03_Data.sql, infra scripts, QA dirs, and business code
+        for blocked_rel in (
+            "_sdlc/scrum/sprint1.0.0.md",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            "_sdlc/deploy/infra/dev/deploy.sh",
+            "_sdlc/deploy/infra/uat/docker-compose.yml",
+            "_sdlc/deploy/infra/prd/deploy.sh",
+            "_sdlc/design/web/index.html",
+            "_sdlc/manifest.json",
+            "server/order.py",
+            "e2e/login.spec.ts",
+        ):
+            patch = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n+tamper\n*** End Patch\n"
+            res = run_hook(
+                ops_dir,
+                "guard-sdlc-paths.py",
+                {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
+                ["--host", "codex", "--role", "ops", "--mode", "write"],
+                env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+            )
+            self.assertEqual(
+                res["hookSpecificOutput"]["permissionDecision"],
+                "deny",
+                f"Ops must hard-block {blocked_rel}",
+            )
+            self.assertIn("Ops 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+
+    def test_qa_role_strict_readonly_except_active_sprint_qa_dirs_and_tmp(self) -> None:
+        qa_dir = REPO_ROOT / "gzdc-sdlc-QA-codex"
+        # Allowed: updating active sprint1.0.0.md (pass/fail + new 🐛 缺陷 tasks), standalone black-box QA/E2E dirs, workspace CLI configs, & /tmp scratch
         for allowed_rel in (
             "_sdlc/scrum/sprint1.0.0.md",
             "e2e/login.spec.ts",
@@ -702,27 +804,28 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 qa_dir,
                 "guard-sdlc-paths.py",
                 {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
-                ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+                ["--host", "codex", "--role", "qa", "--mode", "write"],
             )
-            self.assertEqual(res_ok, {}, f"QA-Ops should allow standalone QA/sprint write: {allowed_rel}")
+            self.assertEqual(res_ok, {}, f"QA should allow standalone QA/sprint write: {allowed_rel}")
 
         res_tmp = run_hook(
             qa_dir,
             "guard-sdlc-paths.py",
             {"cwd": str(self.root), "tool_name": "Write", "tool_input": {"file_path": "/tmp/qa_api_probe.json"}},
-            ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+            ["--host", "codex", "--role", "qa", "--mode", "write"],
         )
         self.assertEqual(res_tmp, {})
 
-        # Blocked: ANY business code, developer unit test, design HTML, or deploy delta/infra script (deploy scripts belong to @Developer!)
+        # Blocked: ANY business code, developer unit test, design HTML, or deploy delta/infra script
         for blocked_rel in (
             "server/order.py",
             "tests/test_order.py",
             "server/tests/test_api.py",
             "_sdlc/design/web/index.html",
             "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            "_sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
             "_sdlc/deploy/infra/dev/docker-compose.yml",
-            "_sdlc/deploy/infra/dev/deploy.sh",
+            "_sdlc/deploy/infra/uat/deploy.sh",
             "_sdlc/manifest.json",
         ):
             patch = f"*** Begin Patch\n*** Update File: {blocked_rel}\n@@\n+fix\n*** End Patch\n"
@@ -730,27 +833,29 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 qa_dir,
                 "guard-sdlc-paths.py",
                 {"cwd": str(self.root), "tool_name": "apply_patch", "tool_input": {"command": patch}},
-                ["--host", "codex", "--role", "qa-ops", "--mode", "write"],
+                ["--host", "codex", "--role", "qa", "--mode", "write"],
             )
             self.assertEqual(
                 res["hookSpecificOutput"]["permissionDecision"],
                 "deny",
-                f"QA-Ops must block {blocked_rel}",
+                f"QA must block {blocked_rel}",
             )
-            self.assertIn("QA-Ops 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
+            self.assertIn("QA 角色门禁", res["hookSpecificOutput"]["permissionDecisionReason"])
 
         # Anti-tamper hard block: non-solo roles cannot modify .role.*.md, hooks.json, or gzdc-sdlc* plugin scripts
         for role_slug, role_dir in (
-            ("qa-ops", REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"),
+            ("ops", REPO_ROOT / "gzdc-sdlc-Ops-codex"),
+            ("qa", REPO_ROOT / "gzdc-sdlc-QA-codex"),
             ("developer", REPO_ROOT / "gzdc-sdlc-Developer-codex"),
             ("tech-lead", REPO_ROOT / "gzdc-sdlc-TechLead-codex"),
         ):
             for tamper_rel in (
-                ".role.qa-ops.md",
+                ".role.ops.md",
+                ".role.qa.md",
                 ".codex/hooks.json",
-                ".agents/plugins/gzdc-sdlc-qa-ops-antigravity/hooks.json",
-                ".agents/plugins/gzdc-sdlc-qa-ops-antigravity/scripts/guard-sdlc-paths.py",
-                ".qwen/extensions/gzdc-sdlc-qa-ops-qwen/qwen-extension.json",
+                ".agents/plugins/gzdc-sdlc-qa-antigravity/hooks.json",
+                ".agents/plugins/gzdc-sdlc-ops-antigravity/scripts/guard-sdlc-paths.py",
+                ".qwen/extensions/gzdc-sdlc-qa-qwen/qwen-extension.json",
             ):
                 patch = f"*** Begin Patch\n*** Update File: {tamper_rel}\n@@\n+bypass\n*** End Patch\n"
                 res_tamper = run_hook(
@@ -767,8 +872,8 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 )
 
     def test_env_var_role_override_works_on_solo_package(self) -> None:
-        # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa-ops hard-denies business code edits
-        res = run_hook(
+        # Solo package overridden at runtime via GZDC_SDLC_ROLE=qa or ops hard-denies business code / sprint edits
+        res_qa = run_hook(
             AGY_DIR,
             "guard-sdlc-paths.py",
             {
@@ -776,10 +881,26 @@ class TestGuardSdlcPathsAndRoleIsolation(unittest.TestCase):
                 "toolCall": {"name": "edit_file", "args": {"Path": str(self.root / "server" / "main.py")}},
             },
             ["--host", "antigravity", "--role", "solo", "--mode", "write"],
-            env_overrides={"GZDC_SDLC_ROLE": "qa-ops"},
+            env_overrides={"GZDC_SDLC_ROLE": "qa"},
         )
-        self.assertEqual(res["decision"], "deny")
-        self.assertIn("QA-Ops 角色门禁", res["reason"])
+        self.assertEqual(res_qa["decision"], "deny")
+        self.assertIn("QA 角色门禁", res_qa["reason"])
+
+        res_ops = run_hook(
+            AGY_DIR,
+            "guard-sdlc-paths.py",
+            {
+                "cwd": str(self.root),
+                "toolCall": {
+                    "name": "edit_file",
+                    "args": {"Path": str(self.root / "_sdlc" / "scrum" / "sprint1.0.0.md")},
+                },
+            },
+            ["--host", "antigravity", "--role", "solo", "--mode", "write"],
+            env_overrides={"GZDC_SDLC_ROLE": "ops"},
+        )
+        self.assertEqual(res_ops["decision"], "deny")
+        self.assertIn("Ops 角色门禁", res_ops["reason"])
 
     def test_headless_archive_lock_and_four_host_allow_protected(self) -> None:
         tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
@@ -1098,29 +1219,102 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
         )
         self.assertEqual(res_dev_agy["decision"], "force_ask")
 
-    def test_role_shell_bypasses_and_prd_deploy_blocked_without_false_positive_on_tests(self) -> None:
-        qa_codex = REPO_ROOT / "gzdc-sdlc-QA-Ops-codex"
-        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-Ops-antigravity"
+    def test_role_shell_bypasses_and_prd_deploy_gates_across_ops_and_qa(self) -> None:
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        qa_codex = REPO_ROOT / "gzdc-sdlc-QA-codex"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
 
-        # Legitimate QA commands (including container rebuild, test-results output, 2>&1, /tmp output, dev compose) -> ALLOWED
+        # 1. Legitimate Ops commands: local / dev / uat auto-deploy (zero confirmation) & /tmp output -> ALLOWED
+        safe_ops_cmds = [
+            "git fetch origin --prune --tags && git checkout 1.0.0 && git pull origin 1.0.0",
+            "docker rm -f hub-dev && docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml up -d --build",
+            "docker compose -f _sdlc/deploy/infra/uat/docker-compose.yml down -v && docker compose -f _sdlc/deploy/infra/uat/docker-compose.yml up -d --build",
+            "cd _sdlc/deploy/infra/uat && docker compose down -v",
+            "kubectl delete -f _sdlc/deploy/infra/uat/job.yaml -n myapp-uat",
+            "psql -h localhost -f _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql > /tmp/ops_ddl.log 2>&1",
+            "bash -n _sdlc/deploy/infra/prd/deploy.sh",
+        ]
+        for cmd in safe_ops_cmds:
+            res_ops = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
+                ["--host", "codex", "--role", "ops"],
+            )
+            self.assertEqual(res_ops, {}, f"Ops falsely blocked routine local/dev/uat deploy command: {cmd}")
+
+        # 2. Ops executing Prd deployment -> CONFIRMABLE (force_ask on Antigravity; unlockable via GZDC_SDLC_ALLOW_PROTECTED=1 on Codex)
+        for prd_cmd in (
+            "bash _sdlc/deploy/infra/prd/deploy.sh",
+            "./_sdlc/deploy/infra/prd/deploy.sh",
+            "docker compose -f _sdlc/deploy/infra/prd/docker-compose.yml up -d",
+        ):
+            res_ops_prd_ask = run_hook(
+                ops_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": prd_cmd}}},
+                ["--host", "antigravity", "--role", "ops"],
+            )
+            self.assertEqual(res_ops_prd_ask["decision"], "force_ask", f"Ops must require PO confirmation on: {prd_cmd}")
+
+            res_ops_prd_preauth = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": prd_cmd}},
+                ["--host", "codex", "--role", "ops"],
+                env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+            )
+            self.assertEqual(res_ops_prd_preauth, {}, f"Ops pre-authorized Prd deploy should pass: {prd_cmd}")
+
+            # Meanwhile TechLead and QA are HARD-DENIED on Prd execution even with GZDC_SDLC_ALLOW_PROTECTED=1
+            for non_deployer_role, non_deployer_dir in (("tech-lead", tl_agy), ("qa", qa_agy)):
+                res_nd = run_hook(
+                    non_deployer_dir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": prd_cmd}}},
+                    ["--host", "antigravity", "--role", non_deployer_role],
+                    env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+                )
+                self.assertEqual(res_nd["decision"], "deny", f"{non_deployer_role} must hard-deny Prd deploy: {prd_cmd}")
+
+        # 3. Ops shell write bypasses into ANY repo file (including sprint1.0.0.md & 03_Data.sql) -> HARD DENY
+        illegal_ops_cmds = [
+            "echo '| PRJ-S1.0.0-009 |' >> _sdlc/scrum/sprint1.0.0.md",
+            "echo 'UPDATE t SET x=1;' >> _sdlc/deploy/db/main/delta/1.0.0/1.0.0_03_Data.sql",
+            "sed -i 's/8080/8081/' _sdlc/deploy/infra/dev/docker-compose.yml",
+            "echo 'patched' >> server/app.py",
+            "git push origin 1.0.0 --force",
+        ]
+        for cmd in illegal_ops_cmds:
+            res = run_hook(
+                ops_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                ["--host", "antigravity", "--role", "ops"],
+                env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
+            )
+            self.assertEqual(res["decision"], "deny", f"Ops missed hard-deny shell bypass: {cmd}")
+
+        # 4. Legitimate QA commands (test suites, E2E output, updating sprint1.0.0.md with 🐛 缺陷 tasks) -> ALLOWED
         safe_qa_cmds = [
             "git pull && git status",
             "pytest server/tests/ 2>&1",
             "mkdir -p test-results && pytest e2e/ > test-results/e2e.log 2>&1",
             "curl -s http://localhost:8080/health > /tmp/qa_health.json 2>&1",
-            "docker rm -f hub-dev && docker compose -f _sdlc/deploy/infra/dev/docker-compose.yml up -d --build",
-            "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'qa: mark pass' && git push",
+            "git add _sdlc/scrum/sprint1.0.0.md && git commit -m 'qa: add bug task and mark pass' && git push",
         ]
         for cmd in safe_qa_cmds:
             res = run_hook(
                 qa_codex,
                 "guard-dangerous-cmd.py",
                 {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}},
-                ["--host", "codex", "--role", "qa-ops"],
+                ["--host", "codex", "--role", "qa"],
             )
-            self.assertEqual(res, {}, f"QA-Ops falsely blocked legitimate command: {cmd}")
+            self.assertEqual(res, {}, f"QA falsely blocked legitimate command: {cmd}")
 
-        # Role bypasses in shell (redirecting/sed -i/rm into business code OR deploy scripts, force-pushing shared branch, or deploying prd) -> HARD DENY
+        # 5. QA shell bypasses (business code, deploy scripts, force push, prd deploy) -> HARD DENY
         illegal_qa_cmds = [
             "echo 'patched' >> server/app.py",
             "sed -i 's/foo/bar/' server/app.py",
@@ -1129,7 +1323,6 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
             "echo 'export PORT=8081' >> _sdlc/deploy/infra/dev/deploy.sh",
             "git push origin 1.0.0 --force",
             "bash _sdlc/deploy/infra/prd/deploy.sh",
-            "./_sdlc/deploy/infra/prd/deploy.sh",
             "kubectl apply -f _sdlc/deploy/infra/prd/server/delta/1.0.0/",
         ]
         for cmd in illegal_qa_cmds:
@@ -1137,13 +1330,13 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                 qa_agy,
                 "guard-dangerous-cmd.py",
                 {"cwd": str(self.root), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
-                ["--host", "antigravity", "--role", "qa-ops"],
+                ["--host", "antigravity", "--role", "qa"],
                 env_overrides={"GZDC_SDLC_ALLOW_PROTECTED": "1"},
             )
             self.assertEqual(
                 res["decision"],
                 "deny",
-                f"QA-Ops missed hard-deny shell bypass: {cmd}",
+                f"QA missed hard-deny shell bypass: {cmd}",
             )
 
     def test_sibling_worktree_enforces_path_and_shell_gates_across_roles(self) -> None:
@@ -1229,7 +1422,8 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
     def test_worktree_shell_var_cleanup_and_role_worktree_gates(self) -> None:
         dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
         tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
-        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-Ops-antigravity"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        qa_agy = REPO_ROOT / "gzdc-sdlc-QA-antigravity"
 
         manifest = {
             "currentVersion": "1.0.3",
@@ -1314,8 +1508,8 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                     f"Developer variable indirection bypass missed: {cmd}",
                 )
 
-            # 4. `@Tech-Lead` & `@QA-Ops`: `git worktree list` allowed, `git worktree add/remove` and writing into non-existent worktree -> HARD DENY
-            for role_name, plugin_dir in (("tech-lead", tl_agy), ("qa-ops", qa_agy)):
+            # 4. `@Tech-Lead`, `@Ops` & `@QA`: `git worktree list` allowed, `git worktree add/remove` and writing into non-existent worktree -> HARD DENY
+            for role_name, plugin_dir in (("tech-lead", tl_agy), ("ops", ops_agy), ("qa", qa_agy)):
                 res_list = run_hook(
                     plugin_dir,
                     "guard-dangerous-cmd.py",
