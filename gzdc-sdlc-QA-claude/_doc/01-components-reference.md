@@ -15,13 +15,13 @@
 
 | Skill / 命令 | 打包角色 | 核心职责 |
 | :--- | :--- | :--- |
-| **`gzdc-sdlc-init`** | `solo`, `tech-lead` | 前置只读盘点（含本地 Git 仓库与分支状态）→ 向用户询问确认是否启用 Git 与开发基准分支 `devBranch`、不确定元数据、Scrum 托管方式（本地 vs Outline MCP）及老项目接入模式（`migrate` vs `_ref.md`）→ 落盘或转交 `gzdc-project-onboarder` |
+| **`gzdc-sdlc-init`** | `solo`, `tech-lead` | 前置只读盘点（含本地 Git 仓库与分支状态）→ 向用户询问确认是否启用 Git 与开发基准分支 `devBranch`、本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）、未知的 `dev/test/uat/prd` 实际拥有环境与对应 IP 地址（不强求全套环境）、Scrum 托管方式（本地 vs Outline MCP）及老项目接入模式（`migrate` vs `_ref.md`）→ 落盘或转交 `gzdc-project-onboarder` |
 | **`gzdc-sdlc-migrate-outline`** | `solo`, `tech-lead` | `/gzdc-sdlc-qa-claude:gzdc-sdlc-migrate-outline`：将本地 `_sdlc/scrum/` 全量页面无损迁入 Outline MCP，核验一致后清理本地旧文件并切换为 `_sdlc/scrum/_ref.md` |
 | **`gzdc-sdlc-scrum`** | `solo`, `tech-lead`, `developer` | 本地 `_sdlc/scrum/` 与 Outline MCP 双后端管理；前置锁死第 8 列差异化「实施详情」与七态流转（`📥 待排期` / `⚪ 待开始` / `🟡 进行中` / `🔵 待验收` / `❌ 未通过` / `✅ 通过` / `🟢 已上线`）；启用 Git 时从 `devBranch` 切出 `{x.y.z}` 分支，`solo`/`@Developer` 在项目同级 `../.WorkTree` 按 Task 独立开发并合并回 `{x.y.z}` 后删除 worktree |
-| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `_sdlc/design/<subproject>/` 实行「存量完整功能基线先行补齐 + 增量叠加」维护 `file://` 直开 `index.html`，按改动幅度分级确认（既有页明确局部小改静默同步直通，新功能/新页/大幅改版/复杂流程图前置请用户预览确认）；`flow-*.html` 默认免出，必出时在功能局部容器内就近挂载并支持原位回跳 |
+| **`gzdc-sdlc-design`** | `solo`, `tech-lead` | `_sdlc/design/<subproject>/` 实行「存量完整功能基线先行补齐 + 增量叠加」维护 `file://` 直开 `index.html`，自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/` 并拼接 `<domainPrefix>/<subproject>/index.html` 网址直接发给 PO（原功能小改/加 CRUD 告知网址直通，新页面/大幅改版/复杂流程图请 PO 预览确认）；`flow-*.html` 默认免出，必出时在功能局部容器内就近挂载并支持原位回跳 |
 | **`gzdc-sdlc-db`** | `solo`, `developer` | `_sdlc/deploy/db/<db_id>/{full,delta/{x.y.z}}` 双轨管理（`01_DDL` / 通用或分环境 `02_Seed` / `03_Data` 存量迁移修补脚本，无库项目自动跳过） |
-| **`gzdc-sdlc-infra`** | `solo`, `developer` | `_sdlc/deploy/infra/{dockerfiles, local, dev, uat, prd}` 基础设施归口，生产环境按需启用 `full/` + `delta/{x.y.z}/` |
-| **`gzdc-sdlc-ops`** | `solo`, `ops` | 多环境（`local` / `dev` / `uat` 免确认自动部署，`prd` 必经人类 PO 显式确认）只读部署执行与目标库真实存量数据影响核查：`local/dev/uat` 发现需补/修 `03_Data` 或部署报错时不建 Sprint 单直接打回 `@Developer`（连续修改 2 次未通过则中断通知 PO）；`prd` 发现需补迁移或报错立即中断通知 PO；部署就绪后转交 `@QA` |
+| **`gzdc-sdlc-infra`** | `solo`, `developer` | `_sdlc/deploy/infra/{dockerfiles, <env>}` 基础设施归口（`<env>` 按项目实际拥有的 `local/dev/test/uat/prd` 环境组合创建），生产环境按需启用 `full/` + `delta/{x.y.z}/` |
+| **`gzdc-sdlc-ops`** | `solo`, `ops` | 多环境（`local` / `dev` / `test` / `uat` 免确认自动部署，`prd` 必经人类 PO 显式确认）只读部署执行与目标库真实存量数据影响核查：非生产环境发现需补/修 `03_Data` 或部署报错时不建 Sprint 单直接打回 `@Developer`（连续修改 2 次未通过则中断通知 PO）；`prd` 发现需补迁移或报错立即中断通知 PO；部署就绪后转交 `@QA` |
 | **`gzdc-sdlc-qa`** | `solo`, `qa` | 在已部署环境执行 `Dev` 阶段（`git diff devBranch...{x.y.z}` 独立审查 + 功能/接口/安全实测）与 `UAT`/`Prd` 阶段 Smoke Test（`Prd` 严格无损只读）；不出冗余验收报告，有问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重缺陷将原任务标为 `❌ 未通过`，小问题将原任务标为 `✅ 通过`；`Dev/UAT` 自动派给 `@Developer` 本迭代立即修复，`Prd` 录入后立即通知 PO 决策） |
 | **`gzdc-sdlc-archive`** | `solo`, `tech-lead` | 正式上线收口闭环：DB 与双轨 Infra 合流 `full/` → 迁出延期任务并归档 `sprint{x.y.z}` → 创建 `sprint{next}` 同步版本号 →（`git.enabled: true` 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端 `devBranch` 并删除本地 `{x.y.z}` 分支 |
 

@@ -1,4 +1,4 @@
-# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.3.0)
+# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.3.1)
 
 面向 **Qwen Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -21,8 +21,8 @@
 ../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境表、托管模式
-    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git）
+    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表、托管模式
+    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
@@ -36,8 +36,9 @@
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
             ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
-            ├── local/                       # 本地环境编排
-            ├── dev/                         # 开发测试环境脚本
+            ├── local/                       # （按需）本地环境编排
+            ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
+            ├── test/                        # （按需）测试环境脚本
             ├── uat/                         # （按需）UAT 验收环境脚本
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```
@@ -50,8 +51,8 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库与 Git 分支状态，向你确认是否启用 Git 与开发分支 `devBranch`、短码、子项目、Scrum 后端及老项目迁移/原位引用模式后生成 `_sdlc/`。 |
-| **产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html` 并覆盖同步 Web Server（原功能改动或原功能增加 CRUD 告知用户后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |
+| **项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库与 Git 分支状态，向你确认是否启用 Git 与开发分支 `devBranch`、本机 Web Server 目录与域名前缀、实际环境（如 `dev+prd` 或 `uat+prd`）及对应 IP、短码、子项目、Scrum 后端与老项目接入模式后生成 `_sdlc/`。 |
+| **产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html`，自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给 PO（原功能改动或增加 CRUD 告知预览网址后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |
 | **需求拆单与 `.WorkTree` 开发** | `/gzdc-sdlc-scrum` | `开始把当前 sprint 里的所有待办任务开发完` | 从 `devBranch` 切出 `{x.y.z}` 分支，预检补齐「实施详情」后在项目同级 `../.WorkTree` 按 Task 独立开发、合并回 `{x.y.z}` 并删除 worktree。 |
 | **数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |

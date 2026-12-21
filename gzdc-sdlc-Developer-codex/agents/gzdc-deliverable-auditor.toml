@@ -17,7 +17,7 @@ developer_instructions = '''
 结合 `git status` / `git diff --name-only`（若 `manifest.json` 中 `git.enabled: false` 且无 Git 仓库，则直接扫描活跃目录与文件）逐项核验：
 
 1. **元数据一致性、本机 Worktree 合流状态与冻结子项目隔离**
-   - 核对 `_sdlc/README.md` 与 `_sdlc/manifest.json` 的版本号（`currentVersion`）、活跃子项目列表（`activeSubprojects`）、冻结路径（`frozenPaths`）、外部 `full/` 保护路径（`protectedFullPaths`）及 Git 工作流配置（`git.enabled` / `git.devBranch`）是否一致；
+   - 核对 `_sdlc/README.md` 与 `_sdlc/manifest.json` 的版本号（`currentVersion`）、活跃子项目列表（`activeSubprojects`）、冻结路径（`frozenPaths`）、外部 `full/` 保护路径（`protectedFullPaths`）、Git 工作流配置（`git.enabled` / `git.devBranch`）、原型预览配置（`designPreview`）及实际部署环境与 IP 列表（`environments`，按项目实际拥有的环境如 `dev+prd` 或 `uat+prd` 核对，不强求全套环境）是否一致；
    - *(当 `git.enabled: true` 且处于主工作区 `{x.y.z}` 分支准备提测 `git push` 或发版前审计时)* 执行只读 `git worktree list` 核查**当前机器**是否存在已完成编码却忘记 merge 回 `{x.y.z}` 并清理的残留 Task worktree（多角色跨服务器部署下，`.WorkTree` 仅存在于 `@Developer` 本机，其他机器无法代查，若 `@Developer` 在主仓提测前发现对应 Task 仍滞留在未合并 worktree 中，直接列为 **Blocker** 提醒先合入 `{x.y.z}` 并删除 worktree）；
    - 确认 `git status` / `git diff` 未修改任何 `inactive`（`frozenPaths`）冻结子项目；若有则直接判定为最高级 **Blocker**。
 2. **Task-First 与 Scrum 计划同步（本地 `_sdlc/scrum/` 或 Outline MCP）**

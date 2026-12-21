@@ -2,66 +2,64 @@
 name: gzdc-sdlc-init
 description: >-
   Initialize or onboard a single-project or multi-subproject workspace into the ultra-lean 3-domain _sdlc/
-  directory (_sdlc/README.md, minimal manifest.json, scrum/, design/, deploy/). Always inspects first and
-  asks the user to confirm uncertain metadata (project name, 3-letter projectCode, subprojects, version, DB/envs),
-  whether Scrum uses Outline (https://github.com/outline/outline via MCP) or local _sdlc/scrum/ markdown files,
-  and for existing brownfield projects, whether to migrate legacy assets into _sdlc/ or use _ref.md pointers.
-  Use when a workspace has no _sdlc/ directory yet and the user asks to initialize or adopt gzdc-sdlc.
+  directory (_sdlc/README.md, minimal manifest.json, scrum/, design/, deploy/). Auto-detects subprojects,
+  has_ui, database usage from code and frozen paths from AGENTS.md without prompting; uniformly migrates
+  legacy DB/deploy/design scripts into _sdlc/ and reports exact source->target migration paths afterwards.
+  In agent-hub role workspaces (.role.*.md), executes 100% zero-prompt initialization from pre-configured
+  metadata (projectCode, initialVersion, devBranch, designPreview, environments, Outline/local Scrum);
+  in personal solo mode, confirms only unconfigured host/project settings once before writing.
 ---
 
 # GZDC SDLC 初始化与存量接入 (`gzdc-sdlc-init`)
 
 用于将任意单体（源码在根目录 `.`）或多子项目（Monorepo）仓库接入极简 `_sdlc/` 体系（仅含 `README.md`、极简 `manifest.json` 及 `scrum/`、`design/`、`deploy/` 三大目录）。
 
-> **核心前置铁律（先问清楚再落盘）**：**严禁盲猜参数、擅自决定 Scrum 托管位置或老项目接入方式直接写文件**。任何用户在当前对话中未明确指定、或无法从仓库 100% 确定的事项，**必须先集中向用户询问确认（优先调用 `ask_question` 工具或输出清晰编号清单，附上自动推断的推荐值），拿到明确答复后再执行创建或迁移**。
+---
+
+## 第 1 步：只读代码盘点与预设契约读取（零文件写入）
+
+先只读检查当前工作区的源码结构、根目录 `AGENTS.md`、Git 状态以及是否存在 **`agent-hub` 角色锚点 `.role.*.md`**：
+
+1. **代码自动识别（全模式免询问，严禁就以下 3 项向用户提问）**：
+   - **子项目与前端属性（`subprojects` & `has_ui`）**：直接扫描仓库目录与代码（`package.json`、`pyproject.toml`、`go.mod`、`pom.xml`、前端视图组件等）自动判定单体根项目（源码在根目录记 `path: "."`）或多子项目矩阵，以及各端是否含前端界面（`has_ui: true/false`）；若为尚无业务源码的全新空仓，默认先注册根应用（`id: "<项目名>"`, `path: "."`, `status: "active"`）。
+   - **冻结/废弃目录（`inactive`）**：**仅以仓库根目录 `AGENTS.md` 明确声明的冻结/废弃目录为准**（未在 `AGENTS.md` 声明的一律设为 `active`，严禁猜测或向用户询问是否有废弃目录）。
+   - **数据库实例（`db_id`）**：直接扫描代码依赖、ORM/数据库连接配置及存量 SQL 自动识别——项目使用数据库则记 `main`（多库按实际库名并列），纯无库项目记 `none`（无需询问用户）。
+2. **存量资产盘点（已有老项目 Brownfield）**：
+   - 若仓库已存在既有数据库脚本（`db/`、`sql/`、`migrations/`）、基础设施部署配置（`Dockerfile`、`docker-compose*`、`k8s/`、`deploy/`）或静态 HTML 原型：调用专职 Subagent **`gzdc-project-onboarder`** 的 **`discover`（只读盘点）模式**，定位所有待迁入 `_sdlc/` 的存量文件路径及引用这些旧路径的脚本/CI/文档清单。
+   - **统一迁入策略（免问 `migrate vs external_ref`）**：所有存量数据库脚本、部署脚本与静态原型**一律按标准物理迁入 `_sdlc/` 对应目录**并同步更新全仓引用，不再询问用户选择迁移还是原位引用；**但凡实际发生了存量数据库部署脚本、部署脚本或原型的迁移，必须在初始化完成回复中向用户清晰列出迁移对照清单（`原路径 -> _sdlc 新路径` 及已同步更新引用的文件）**。
+3. **检查是否存在 `.role.*.md`（区分 `agent-hub` 团队托管模式 vs 个人 `solo` 模式）**：
+   - **存在 `.role.*.md`（如 `.role.tech-lead.md`）**：直接从 `.role.*.md` 读取由 `agent-hub` 预先配置并下发的全部元数据：`projectName`、`projectCode`（3 字母短码）、`initialVersion`（纯数字 `{x.y.z}`）、`devBranch`（`git.enabled: true`）、`designPreview`（`targetDir` + `domainPrefix` 或 `none`）、`environments`（实际启用的 `dev/test/uat/prd` 环境及对应 VM IP 或 K8s Context 标识）、`scrumBackend`（`outline` + `outlineRootFolder` 或 `local`）。
 
 ---
 
-## 第 1 步：只读盘点与项目类型判定（零文件写入）
+## 第 2 步：参数锁定（`agent-hub` 100% 免询问直通 vs 个人 `solo` 一次确认）
 
-先只读检查当前工作区的目录结构、**Git 仓库与分支状态**及 MCP 环境，区分两种场景：
-- **Git 状态盘点（必做）**：只读执行 `git rev-parse --is-inside-work-tree` 与 `git branch --format="%(refname:short)"`，识别属于以下哪种情况：① 尚未初始化 Git；② 仅有 1 个本地分支；③ 存在多个本地分支（同时记录当前分支与是否配置 remote）。
-- **全新项目（Greenfield）**：尚无既有业务源码或存量 `db/`、`deploy/`、`k8s/`、`design/` 目录。
-- **已有项目（Brownfield）**：已有业务源码、存量数据库脚本、Dockerfile / Compose / K8s 清单、静态 HTML 原型或本地旧计划文档。
-  - **对已有项目**：先调用专职 Subagent **`gzdc-project-onboarder`** 的 **`discover`（只读盘点）模式**，扫描现有子项目（含 `inactive` 冻结目录）、推断版本号、盘点 Git 分支状态、定位存量 `scrum / design / db / infra` 资产以及引用这些旧路径的构建/部署脚本清单。**此阶段严禁创建或移动任何文件。**
-- 同时留意当前会话是否已挂载可用的 **`outline` MCP Server**（以便在下一步给用户提供精准提示）。
+### 分支 A：`agent-hub` 团队角色环境（工作区根目录存在 `.role.*.md`）—— 100% 零询问直接进入第 3 步
+- **严禁向人类 PO 提问确认任何初始化参数**！全部采用 `.role.*.md` 下发的配置值 + 第 1 步代码扫描结果：
+  - `git`：`{"enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree"}`；
+  - `projectName` / `projectCode`：取 `.role.*.md` 下发值；
+  - `currentVersion`：新项目直接取 `.role.*.md` 的 `initialVersion`（如 `0.1.0`）；老项目若 `git tag` 已存在更高的纯数字版本号 `{x.y.z}` 则取较高版本，否则取 `initialVersion`；
+  - `designPreview`：取 `.role.*.md` 下发的 `targetDir` 与 `domainPrefix`（未启用时 `targetDir: "none"`, `domainPrefix: ""`）；
+  - `environments`：取 `.role.*.md` 下发的全局部署环境池映射（如 `{"uat": "192.168.101.191", "prd": "k8s:aks-temvo-prd"}`）；
+  - `Scrum 托管方式`：若已挂载 `outline` MCP（或 `.role.*.md` 标注 `scrumBackend: outline`）则锁定 **Outline 云端模式**（根目录取 `outlineRootFolder`）；否则锁定**本地 `_sdlc/scrum/` 模式**。
 
----
-
-## 第 2 步：集中向用户询问确认不确定项
-
-结合盘点结果，将用户未明确指定的事项一次性向用户确认（已推断出的值标为推荐默认项）：
-
-1. **Git 仓库与开发基准分支（自动推荐 + 必请用户确认）**：
-   - **无 Git 仓库**：询问用户是否要执行 `git init` 以及是否需要切出专门分支（推荐 `dev`）作为开发分支；**若用户不需要启用 Git**（仅限单人同机 `solo` 模式；**多角色跨电脑/跨服务器协作模式必须启用 Git 且配置远端 `remote` 仓库，否则各角色机器间无法接力同步**），则记录 `git.enabled: false`，后续所有改动与归档均仅在本地文件修改，跳过所有 Git 操作。
-   - **仅有 1 个本地分支**（如 `main`）：给出建议（直接使用 `main` 或切出新分支 `dev`），向用户确认开发基准分支。
-   - **存在多个本地分支**：列出全部本地分支并**标明推荐分支**（优先推荐已有的 `dev` / `develop`，其次当前主干分支），向用户确认指定哪一个分支作为开发基准分支（`devBranch`）。
-2. **项目名称与 3 字母短码（`projectCode`）**：如 `VoiceAI` -> `VAI`（用于终身锁定的任务 ID，严禁未经确认直接写 `PRJ`）。
-3. **子项目清单与属性**：单体根项目（如 `app`，`path: "."`）还是多子项目？各子项目是否为活跃态（`active` / `inactive` 冻结）及是否包含前端界面（`has_ui: true/false`）？
-4. **原型预览 Web Server（`designPreview` · 必问，确保用户一开始就能看到原型）**：
-   - 询问用户是否配置原型在线预览 Web Server 目录（`remote` 远程服务器 `[用户名@]IP` + 目录 + 可选 `previewUrl`；`local` 本机目录 + 可选 `previewUrl`；或 `none` 仅本机打开），确认后同步写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。
-5. **起始 / 当前基准版本号**：统一纯数字 `{x.y.z}`（全新项目推荐 `0.1.0`；已有项目推荐从 `git tag` 或存量 `delta/` 提取的版本号）。
-6. **数据库实例与部署环境**：数据库实例名（推荐 `main`，无数据库项目确认设为 `none`）及环境列表（如 `local` 或 `local, dev, uat, prd`）。
-7. **Scrum 敏捷计划托管方式（Outline 云端 vs 本地文件）**：
-   - 询问用户是否使用 **Outline**（`https://github.com/outline/outline`，如团队自建 `https://outline.example.com`）管理 Scrum，还是使用**本地 `_sdlc/scrum/` 目录**；
-   - **若用户选择使用 Outline**：
-     - 若当前会话已挂载 `outline` MCP，向用户确认是否直接复用该实例，并确认目标存放路径（Collection / 父文档，如 `Personal › 项目 › <项目名>`）；
-     - 若当前会话**尚未配置** `outline` MCP（或需连新实例），请用户提供 **Outline URL 地址**（如 `https://outline.example.com`）和 **API Token**（如 `ol_api_...`），以及目标存放路径。*(注：若初期选本地，后续也可随时通过 `/gzdc-sdlc-migrate-outline` 一键迁移至 Outline。)*
-8. **【仅已有老项目必问】存量资产（`design / db / infra`）接入模式**（支持整体选择或按模块分别指定）：
-   - **标准迁移模式（`migrate` -> `native`）**：将存量静态原型、DB 脚本、Dockerfile / Compose / K8s 配置按插件规范**物理迁移收敛至 `_sdlc/` 标准目录**，并同步更新全仓脚本与文档中的路径引用；
-   - **原位引用模式（`external_ref` -> `_ref.md`）**：**不改动、不搬动原项目既有文件**，仅在 `_sdlc/` 对应模块节点放置 `_ref.md` 指针，并将外部 `full/` 基线登记至 `manifest.json` 受门禁保护。
+### 分支 B：个人电脑 `solo` 模式（工作区根目录不存在 `.role.*.md`）—— 仅对未指定项集中确认一次
+结合盘点结果，将用户在当前对话未明确指定的以下 5 项一次性向用户确认（附上推荐值，**不问子项目/前端/废弃目录/数据库，也不问老项目 `migrate vs external_ref`**）：
+1. **Git 仓库与开发基准分支（`devBranch`）**：无 Git 时询问是否 `git init`（不启用记 `git.enabled: false`）；单分支或多分支时优先推荐 `dev` / `develop`（其次主干分支）请用户确认。
+2. **项目名称与 3 字母大写短码（`projectCode`）**：如 `VoiceAI` -> `VAI`。
+3. **原型预览本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）**：无需问是否 `remote`，不启用填 `none`。
+4. **起始基准版本号（纯数字 `{x.y.z}`，默认 `0.1.0`）与实际部署环境及对应 IP/K8s 标识**（如 `dev + prd` 或 `uat + prd`，按实际拥有环境填写，不强求全套）。
+5. **Scrum 敏捷计划托管方式（Outline 云端 vs 本地 `_sdlc/scrum/`）**：选 Outline 时确认复用已挂载实例或请用户提供 Outline URL、API Token 与目标存放路径（后续也可随时通过 `/gzdc-sdlc-migrate-outline` 迁移）。
 
 ---
 
-## 第 3 步：按用户确认结果落地执行
+## 第 3 步：落地执行、统一迁入 `_sdlc/` 与结果汇报
 
-### 3.0 落实 Git 仓库与开发基准分支配置
-- **若用户选择不启用 Git**：不执行任何 Git 命令，在 `_sdlc/manifest.json` 中写入 `"git": { "enabled": false, "devBranch": "", "worktreeRoot": "" }`，并在 `_sdlc/README.md` 标明 Git 模式为 `disabled`。
-- **若用户选择启用 Git**：
-  - 如尚未初始化 Git，执行 `git init`；如需新建开发基准分支（如 `develop`），执行 `git checkout -b <devBranch>`（如已有分支则切换到该分支）；
-  - 在 `_sdlc/manifest.json` 中写入 `"git": { "enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree" }`，并同步写入 `_sdlc/README.md`。
+### 3.0 落实 Git 开发基准分支
+- **不启用 Git（仅 `solo`）**：写入 `"git": { "enabled": false, "devBranch": "", "worktreeRoot": "" }`。
+- **启用 Git**：如尚未初始化则 `git init`；若本地及远端尚无 `<devBranch>`，从当前主干执行 `git checkout -b <devBranch>`（已有则切换到 `<devBranch>` 并 `git pull`），写入 `"git": { "enabled": true, "devBranch": "<devBranch>", "worktreeRoot": "../.WorkTree" }`。
 
-### 3.1 若 Scrum 选定为 Outline 模式：配置 MCP 与初始化云端标准文档树
+### 3.1 若 Scrum 为 Outline 模式：初始化云端标准文档树
 1. **配置 `.agents/mcp_config.json`（如尚未配置）**：
    - 将用户提供的 Outline URL 去掉末尾 `/` 并补齐 `/mcp`（如 `https://outline.example.com/mcp`），在项目根目录 `.agents/mcp_config.json` 中合并写入（保留已有其他 `mcpServers`）：
      ```json
@@ -78,30 +76,17 @@ description: >-
      ```
    - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.agents/` 或 `.agents/mcp_config.json`，**自动追加 `.agents/mcp_config.json` 至 `.gitignore`**；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.agents/mcp_config.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在界面 `... > MCP Servers` 刷新/启用 `outline` 后回复“继续”，再执行下方云端建树。)*
-2. **在 Outline 创建插件标准 Scrum 页面树**（遵循 Outline MCP 规范：`title` 独立传参、正文不以 `# ` 一级标题开头、表格页 `fullWidth: true`）：
-   - 在目标项目文档下建 **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`，对标 `scrum_readme.md.tpl`）；
-   - 在 `迭代管理` 下建 **`Backlog`**（`icon: "📋"`, `fullWidth: true`，固定 8 列含 4 态类型，初始态 `📥 待排期`）、活跃 **`sprint{x.y.z}`**（`icon: "🚀"`, `fullWidth: true`，纯数字版本号，固定 8 列含 4 态类型）与 **`completed`**（`icon: "🏁"`）归档目录（若已有老项目含旧本地计划文档，直接迁入对应 Outline 页面）。
-3. **本地仅写 `_sdlc/scrum/_ref.md`**：
-   - 本地 `_sdlc/scrum/` 下**不创建** `README.md`、`backlog.md`、`sprint*.md` 或 `completed/`，仅按 `resources/scrum_outline_ref.md.tpl` 写入唯一一个 **`_sdlc/scrum/_ref.md`**（记录 `迭代管理`、`Backlog`、活跃 `sprint{x.y.z}`、`completed` 的 Document ID 与 URL），并在 `_sdlc/README.md` 托管模式表中将 `_sdlc/scrum/` 标为 `outline`。
+   - *(注：在 `agent-hub` `.role.*.md` 环境下，`outline` MCP 已由 `agent-hub` 预先自动注入，直接复用即可。)*
+2. **定位或幂等创建目标项目文档与插件标准 Scrum 页面树**（`title` 独立传参、正文不以 `# ` 开头、表格页 `fullWidth: true`）：
+   - **若存在 `.role.*.md`（按 `outlineRootFolder` 自动建树）**：按 `/` 或 `›` 拆分 `outlineRootFolder`（如 `Personal/项目` 或 `项目`）——首段忽略大小写为 `personal` 时用 `collectionId: "personal"`，否则 `list_collections` 匹配同名 Collection（不存在则 `create_collection` 自动创建共享 Collection）；后续子路径段依次 `list_documents` / `create_document` 定位父目录文档；最后在其下按 `<项目名>` 查找或 `create_document` 创建项目主页文档。
+   - 在目标项目文档下依次创建 **`迭代管理`**（`icon: "🗂️"`, `fullWidth: true`）及其子页面 **`Backlog`**（`icon: "📋"`, `fullWidth: true`）、活跃 **`sprint{x.y.z}`**（`icon: "🚀"`, `fullWidth: true`）与 **`completed`**（`icon: "🏁"`）（老项目含旧本地计划文档时直接迁入对应页面）。
+3. **本地仅写 `_sdlc/scrum/_ref.md`**：严禁在本地 `_sdlc/scrum/` 双写 `README.md`、`backlog.md` 或 `sprint*.md`。
 
-### 3.2 场景 A：全新项目落盘
-按用户确认后的真实参数，基于 `resources/` 模板一次性生成极简三域目录树：
-```text
-_sdlc/
-├── README.md                          # 唯一事实源总指引（填入已确认的项目名、短码、子项目矩阵、环境表、托管模式）
-├── manifest.json                      # 极简机器配置（currentVersion/activeSubprojects/protectedFullPaths/frozenPaths/git）
-├── scrum/                             # [本地模式] README.md + backlog.md + sprint{x.y.z}.md + completed/
-│                                      # [Outline 模式] 仅放唯一一个 _ref.md 指向 Outline 迭代管理文档树
-├── design/
-│   └── <ui-subproject>/               # 仅为 has_ui=true 的活跃子项目创建
-└── deploy/
-    ├── db/<db_id>/                    # 无数据库项目（none）不创建此目录
-    │   ├── full/                      # 首次初始化仅写 -- 头注释占位（Hook 自动免弹窗放行）
-    │   └── delta/{x.y.z}/             # 仅建版本空目录，严禁生成空 .sql 文件
-    └── infra/
-        ├── dockerfiles/
-        └── <env>/                     # 按确认的环境列表创建（如 local/）
-```
+### 3.2 生成 `_sdlc/` 三域目录并统一迁入存量资产
+- **全新项目**：按 `resources/` 模板一次性生成极简三域目录树（`_sdlc/README.md`、`manifest.json`、`scrum/`、`design/<ui-subproject>/`、`deploy/db/<db_id>/{full,delta/{x.y.z}}/`［`db_id=none` 不建］、`deploy/infra/{dockerfiles,<env>}/`［仅建实际拥有的环境目录，不生成空 `.sql`/`.yaml`］）。
+- **已有老项目**：调用 **`gzdc-project-onboarder`** 的 **`apply` 模式**，将存量数据库脚本、Dockerfile / Compose / K8s 部署脚本及静态原型统一物理迁移收敛至 `_sdlc/` 标准目录（优先 `git mv` 保留历史），并全仓检索同步更新所有构建脚本、Compose、CI 与文档中的路径引用。
+- **Git 提交推送（当 `git.enabled: true` 且存在 `origin` 时，尤其 `agent-hub` `@Tech-Lead` 必做）**：在 `<devBranch>` 提交本次 `_sdlc/` 初始化与迁移变更并执行 `git push -u origin <devBranch>`，确保下游 `@Developer` / `@Ops` / `@QA` 机器拉取同步。
 
-### 3.3 场景 B：已有老项目落地（调用 `gzdc-project-onboarder` 的 `apply` 模式）
-将用户确认好的元数据、Scrum 托管方式（`local` 或 `outline`）及各模块存量资产接入模式（`migrate` 或 `external_ref`）直接传给 **`gzdc-project-onboarder`**（`apply` 模式），由其完成物理迁移与全仓路径引用同步，或生成 `_ref.md` 原位指针与 `manifest.json` 保护配置。
+### 3.3 向用户输出初始化完成摘要（含存量迁移必报清单）
+1. 简要汇总已生效的项目短码、基准版本、`devBranch`、部署环境、Scrum 入口（Outline 直达链接或本地路径）及原型预览地址前缀。
+2. **【硬性要求】若本次将任何存量数据库部署脚本、部署脚本（Dockerfile / Compose / K8s / Shell）或原型文件迁入了 `_sdlc/`**：**必须在回复消息中显式列出完整的迁移对照清单（`原路径 -> _sdlc 新路径`）以及已同步更新路径引用的文件列表**，确保用户对仓库目录变化一目了然。

@@ -5,11 +5,11 @@ description: >-
   restore complete baseline functional prototypes before overlaying incremental UI changes in offline
   file:// compatible index.html, apply general topological complexity thresholds (default-exempt) for
   flow-*.html with contextual functional-unit link co-location and state-preserving return anchors,
-  apply graded user confirmation (auto-sync prototype to Web Server, notify user, and proceed without
-  pausing for adjustments or adding standard CRUD within existing features; require explicit user preview
-  confirmation for brand-new pages, major structural redesigns, complex flow-*.html topologies, or ambiguous UI specs),
-  auto-copy completed prototypes to a configured local or remote Web Server directory (asking upfront at the start
-  if unconfigured so the user can view prototypes immediately, overwriting existing files without altering Git behavior),
+  apply graded user confirmation (auto-sync prototype to local Web Server directory, send direct domainPrefix
+  preview URL to PO, and proceed without pausing for adjustments or adding standard CRUD within existing features;
+  require explicit user preview confirmation for brand-new pages, major structural redesigns, complex flow-*.html topologies, or ambiguous UI specs),
+  auto-copy completed prototypes to a configured local Web Server directory (`targetDir`) and construct direct preview URLs via `domainPrefix`
+  (asking upfront for local directory and domainPrefix if unconfigured without asking whether remote, overwriting existing files without altering Git behavior),
   and link back to sprint{x.y.z} column 8 '实施详情' (local markdown or Outline).
   Use before implementing frontend/UI changes or high-complexity non-linear/asynchronous workflows.
 ---
@@ -84,25 +84,19 @@ _sdlc/design/
 
 ---
 
-## 5. 原型预览 Web Server 前置检查与自动覆盖同步（不改变 Git 行为）
+## 5. 原型预览本机 Web Server 与域名前缀同步（设计完直接给 PO 网站地址）
 
-为确保人类 PO（尤其在飞书群跨服务器协作时）从一开始就能直接打开查看 HTML 原型，**在不改变既有 Git 分支与提交流程的前提下**，执行以下 Web Server 前置询问与自动同步规范：
+为确保人类 PO 从一开始就能通过浏览器直接打开查看 HTML 原型，**在不改变既有 Git 分支与提交流程的前提下**，执行以下本机 Web Server 目录与域名前缀同步规范：
 
-1. **一开始即检查 Web Server 记录（未配置必先询问确认，否则用户看不到原型）**：
+1. **前置检查本机 Web Server 目录与域名前缀（未配置时直接问本地目录 + `domainPrefix`，无需问是否 `remote`）**：
    - 查阅 `_sdlc/README.md`（「原型预览 Web Server」配置项）与 `_sdlc/manifest.json` 的 `designPreview` 字段；
-   - **若尚未记录任何 Web Server 配置**，必须在开始时立即向用户询问确认 Web Server 信息：
-     - **远程 Web Server（`remote`）**：请用户提供 **远程 IP 地址**（支持 `[用户名@]IP`，如 `root@192.168.101.191`，及非 22 的可选端口）与 **远程文件夹地址**（如 `/var/www/html/prototypes/my-app`），以及可选的浏览器预览 URL 前缀（`previewUrl`）；
-     - **本地 Web Server（`local`）**：请用户提供 **本机文件夹地址**（如 `/usr/local/var/www/prototypes/my-app`）及可选 `previewUrl`；
-     - **不启用 Web Server 拷贝（`none`）**：若纯本机双击预览无需同步 Web Server，允许用户确认为 `none`（持久化后不再重复追问）。
-   - **持久化与机密红线**：拿到用户答复后写入 `_sdlc/README.md` 与 `_sdlc/manifest.json`（如 `"designPreview": {"mode": "remote", "host": "root@192.168.101.191", "port": 22, "targetDir": "/var/www/html/prototypes/my-app", "previewUrl": ""}`）；**严禁在任何入库文件写入明文 SSH 密码或私钥**（远程传输复用本机免密 SSH 公钥）。
-2. **原型完成后自动拷贝并覆盖已有文件**：
-   - 当 `designPreview.mode` 为 `local` 或 `remote` 时，每次完成 `_sdlc/design/<subproject>/` 下的 `index.html`（及关联 `flow-*.html`、`assets/`）写入后，立即拷贝一份至 Web Server 目标目录 `<targetDir>/<subproject>/`，**若已有同名文件直接原地覆盖**（保留 `<subproject>/` 子目录以确保 `./flow-*.html` 相对跳转不断链且多子项目不互盖，**严禁执行 `rm -rf`**）：
-     - **`local` 本机拷贝**：
-       ```bash
-       mkdir -p "<targetDir>/<subproject>" && cp -Rf "_sdlc/design/<subproject>/." "<targetDir>/<subproject>/"
-       ```
-     - **`remote` 远程拷贝**（开启 `BatchMode=yes` 防止无头会话挂起等待密码输入）：
-       ```bash
-       ssh -o BatchMode=yes -p <port> <host> "mkdir -p '<targetDir>/<subproject>'" && scp -o BatchMode=yes -P <port> -r "_sdlc/design/<subproject>/." "<host>:<targetDir>/<subproject>/"
-       ```
-   - 同步完成后，在回复（或群消息）中告知已覆盖同步的目标文件夹路径（若配置了 `previewUrl` 则附上完整预览链接）。
+   - **若尚未记录 `designPreview`（或已启用但缺少 `domainPrefix` 域名前缀）**，在开始时直接向用户询问确认以下两项（**不需要询问是否远程 `remote`**）：
+     - **本机 Web Server 目录（`targetDir`）**：如 `/var/www/html/prototypes/my-app`（若纯本地双击打开无需 Web Server 托管，允许确认为 `none`）；
+     - **访问域名前缀（`domainPrefix`）**：如 `https://proto.example.com/my-app`（去掉末尾 `/`），用于拼接在线预览网站地址直接发给 PO。
+   - **持久化配置**：拿到用户答复后同步写入 `_sdlc/README.md` 与 `_sdlc/manifest.json`（如 `"designPreview": {"targetDir": "/var/www/html/prototypes/my-app", "domainPrefix": "https://proto.example.com/my-app"}`；不启用时记 `{"targetDir": "none", "domainPrefix": ""}`）。
+2. **原型完成后自动覆盖拷贝并直接将对应网站地址发给 PO**：
+   - 当 `designPreview.targetDir` 已配置且不为 `none` 时，每次完成 `_sdlc/design/<subproject>/` 下的 `index.html`（及关联 `flow-*.html`、`assets/`）写入后，立即在本机拷贝至 `<targetDir>/<subproject>/`，**若已有同名文件直接原地覆盖**（保留 `<subproject>/` 子目录以确保 `./flow-*.html` 相对跳转不断链且多子项目不互盖，**严禁执行 `rm -rf`**）：
+     ```bash
+     mkdir -p "<targetDir>/<subproject>" && cp -Rf "_sdlc/design/<subproject>/." "<targetDir>/<subproject>/"
+     ```
+   - **直接给出网站预览地址**：拷贝完成后，用去掉末尾 `/` 的 `<domainPrefix>` 拼接出可直接点击访问的完整网址 **`<domainPrefix>/<subproject>/index.html`**（若产出了复杂流程图则同步附上 **`<domainPrefix>/<subproject>/flow-<topic>.html`**），直接在消息中发给人类 PO！

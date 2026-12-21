@@ -11,12 +11,12 @@
 | **项目名称** | `<PROJECT_NAME>` | 项目标识 |
 | **项目短码 (`projectCode`)** | `PRJ` | 3 字母大写短码，用于任务 ID（`PRJ-BL-0001` / `PRJ-S0.1.0-001`） |
 | **当前基准版本** | `0.1.0` | 版本号统一采用纯数字 `{x.y.z}`（十进制逢 9 进 1，如 `1.2.9` -> `1.3.0`） |
-| **环境列表** | `local` | 如 `local`, `dev`, `uat`, `prd` |
+| **环境列表** | `dev, prd` | 按实际拥有环境填写（不一定有 `dev / test / uat / prd` 全套，如可能仅有 `dev + prd` 或 `uat + prd`；可含 `local`） |
 | **数据库实例** | `main` | 对应 `_sdlc/deploy/db/<db_id>/`（无数据库项目填 `none`） |
 | **Git 工作流模式** | `enabled` | `enabled`（启用分支与 `../.WorkTree` 隔离开发）或 `disabled`（纯本地文件修改） |
 | **Git 开发基准分支** | `develop` | 每次新 Sprint 从此分支切出 `{x.y.z}` 分支；归档时合并回此分支并打 Tag 推送（`disabled` 时填 `none`） |
 | **Worktree 根目录** | `../.WorkTree` | 位于项目根目录同级的 `.WorkTree` 目录，按 Task 独立创建并在合并回 `{x.y.z}` 后清理 |
-| **原型预览 Web Server** | 未配置（首次产出原型时确认） | 本地目录（`local:/path`）、远程目录（`remote:[user@]ip:/path`）或 `none`（原型完成后自动覆盖拷贝） |
+| **原型预览 Web Server** | 目录：`/var/www/html/prototypes/prj`；域名前缀：`https://proto.example.com/prj` | 本机目录（`targetDir`）+ 域名前缀（`domainPrefix`），不启用填 `none`；原型完成后自动覆盖拷贝并直接将 `<domainPrefix>/<subproject>/index.html` 发给 PO |
 
 ---
 
@@ -33,9 +33,12 @@
 
 ## 3. 环境与部署总览 (Environments)
 
-| 环境名 | 访问地址 / 域名 | 部署形态 | 编排入口 |
-| :--- | :--- | :--- | :--- |
-| `local` | `http://localhost:...` | 本地启动 / Compose | `_sdlc/deploy/infra/local/` |
+> 仅记录项目实际拥有的环境与对应服务器 IP 地址（不一定有 `dev / test / uat / prd` 全套环境，如可能只有 `dev + prd` 或 `uat + prd`），严禁写入任何明文密码或私钥。
+
+| 环境名 | 服务器 IP 地址 | 访问地址 / 域名 | 部署形态 | 编排入口 |
+| :--- | :--- | :--- | :--- | :--- |
+| `dev` | `192.168.1.10` | `http://192.168.1.10:...` | Docker Compose / 脚本 | `_sdlc/deploy/infra/dev/` |
+| `prd` | `192.168.1.20` | `https://...` | Docker Compose / K8s | `_sdlc/deploy/infra/prd/` |
 
 ---
 

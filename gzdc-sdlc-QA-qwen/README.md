@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.3.0)
+# GZDC SDLC (QA) — Qwen Code 版 (`gzdc-sdlc-QA-qwen` · `gzdc-sdlc-qa-qwen` v2.3.1)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Qwen Code** 专用插件：在 `@Ops` 已部署就绪的环境上执行 `Dev` 独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务并按严重度标记原任务 `❌ 未通过` / `✅ 通过`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -30,8 +30,8 @@
 ../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
 <project-root>/
 └── _sdlc/
-    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境表、托管模式
-    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git）
+    ├── README.md                            # 唯一详细事实源：项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP表、托管模式
+    ├── manifest.json                        # 极简机器配置（currentVersion / activeSubprojects / protectedFullPaths / frozenPaths / git / designPreview / environments）
     ├── scrum/                               # 1. 敏捷计划（本地模式如下；Outline 模式仅放唯一一个 _ref.md）
     │   ├── README.md                        # 迭代路线图总表（对应 Outline「迭代管理」）
     │   ├── backlog.md                       # 统一需求池 ({CODE}-BL-0001)
@@ -45,8 +45,9 @@
         ├── db/<db_id>/                      # 默认 main/（无库项目不建）：full/ + delta/{x.y.z}/
         └── infra/
             ├── dockerfiles/                 # 跨环境共用镜像构建：<subproject>.Dockerfile
-            ├── local/                       # 本地环境编排
-            ├── dev/                         # 开发测试环境脚本
+            ├── local/                       # （按需）本地环境编排
+            ├── dev/                         # （按实际拥有环境建，不一定有全套）开发联调环境脚本
+            ├── test/                        # （按需）测试环境脚本
             ├── uat/                         # （按需）UAT 验收环境脚本
             └── prd/                         # 生产环境脚本（按需配 full/ + delta/{x.y.z}/）
 ```

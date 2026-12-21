@@ -22,16 +22,17 @@ VALID_SPRINT_RE = re.compile(r"^sprint\d+\.\d+\.\d+\.md$")
 ROLE_BANNERS = {
     "solo": "当前角色模式：单兵全栈（`solo` · 桌面 IDE 交互版）。",
     "tech-lead": (
-        "当前角色模式：`@Tech-Lead`（总控与架构 · 与人类 PO 深度交互把关）—— 负责向 PO 推荐并确认 Git 开发基准分支 `devBranch` 与原型预览 Web Server（`designPreview`，未配置时开始即询问）；"
-        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至 Web Server"
-        "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须等用户确认）；"
-        "**拟定技术方案与实施方案后必须先呈请 PO 确认**，获认后在 `sprint{x.y.z}` 锁死第 8 列「实施详情」（置为 `⚪ 待开始`）并 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
+        "当前角色模式：`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计，与人类 PO 深度交互把关）—— "
+        "负责向 PO 推荐并确认 Git 开发基准分支 `devBranch`、本机原型预览 Web Server（`designPreview`：本地目录 `targetDir` + 访问域名前缀 `domainPrefix`，无需问是否 `remote`）及实际部署环境与对应 IP 地址（`environments`，不一定有全套环境）；"
+        "启用 Git 时先 `git pull` 并从 `devBranch` 切出/同步版本分支 `{x.y.z}`，产出 `_sdlc/design/` 离线 HTML 原型并覆盖同步至本机 Web Server 目录，直接将 `<domainPrefix>/<subproject>/index.html` 网站预览地址发给 PO"
+        "（原功能调整或原功能内新增常规增删改查 CRUD：做完原型告知用户网站预览地址后直接继续往下；**新页面**、颠覆性大改版或复杂 `flow-*.html`：必须把预览地址发给用户并等确认）；"
+        "**拟定技术方案与实施方案后必须先呈请 PO 确认**，且**每当 PO 让开始开发 Sprint 时，必先拉取最新 `sprint{x.y.z}` 全量检查全部 Tasks 是否都已有完整第 8 列「实施详情」——若有后面其他人添加、尚无「实施详情」的 Task，必须先和 PO 确认原型与技术细节并补齐锁死**，确认全部 Tasks 均已锁死「实施详情」（置为 `⚪ 待开始`）后再 `git push` `{x.y.z}` 派单给 `@Developer`（可同步维护 `doc/` 架构文档）；"
         "经 PO 终验确认正式上线后切至 `{x.y.z}` `git pull`，调用 `gzdc-sdlc-archive` 收口合流回 `devBranch`、打 `{x.y.z}` Tag、推送远端（无 remote 时自动完成本地归档）后删本地 `{x.y.z}` 分支；"
         "硬门禁全局 `deny` 直接编写业务源码与单元测试。"
     ),
     "developer": (
         "当前角色模式：`@Developer`（实现与自测 · 全自动流水线执行）—— 开工前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理本机已合入 `devBranch` 的旧版本分支），再检出并拉取 `origin/{x.y.z}`；"
-        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（及 `@QA` 新增的 `🐛 缺陷` 单或 `@Ops` 反馈的 `03_Data`/部署修复项），在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 连续自主完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
+        "严格按 `sprint{x.y.z}` 已锁定的「实施详情」与 HTML 原型（及 `@QA` 新增的 `🐛 缺陷` 单或 `@Ops` 反馈的 `03_Data`/部署修复项；若发现他人补录尚无「实施详情」的裸单，暂停退回 `@Tech-Lead` 先与 PO 确认），在本机项目同级 `../.WorkTree` 为各 Task 建 worktree 连续自主完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`deploy/infra/` 部署脚本**开发（编码期零无谓停顿），"
         "完成后先拉取最新 `origin/{x.y.z}` 再合并 worktree 分支并删除本机对应 worktree；编译/Lint/单测全绿并调 `gzdc-deliverable-auditor` 自检（确认本机无未合并 worktree）后，"
         "将任务（修复严重缺陷时含关联的原 `❌ 未通过` 任务）置为 `🔵 待验收`（严禁自评 `✅ 通过`）并 `git push origin {x.y.z}`，自动链式转交 `@Ops` 执行环境部署。"
     ),
@@ -216,10 +217,34 @@ def summarize_root(root: str, multi: bool, role: str) -> str:
 
     parts.append(summarize_git_state(root, manifest, role))
 
-    if role in ("solo", "tech-lead") and not isinstance(manifest.get("designPreview"), dict):
+    envs_cfg = manifest.get("environments")
+    if isinstance(envs_cfg, dict) and envs_cfg:
+        env_items = ", ".join(
+            f"{k} ({str(v).strip()})" if str(v).strip() else str(k)
+            for k, v in envs_cfg.items()
+        )
+        parts.append(f"已登记部署环境与 IP：{env_items}。")
+    elif role in ("solo", "tech-lead") and not isinstance(envs_cfg, dict):
         parts.append(
-            "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`（Web Server 预览目录）。"
-            "开始规划或涉及界面工作前请尽早向用户询问确认（远程 IP+目录、本机目录或 `none`）并持久化，确保用户能直接查看 HTML 原型。"
+            "环境与 IP 配置（待确认）：`_sdlc/manifest.json` 尚未记录 `environments`（实际部署环境与对应 IP 地址）。"
+            "初始化或未知 `dev/test/uat/prd` 环境时，请向用户询问实际拥有的环境（不一定有全套环境，如可能仅有 `dev+prd` 或 `uat+prd`）并记录对应的 IP 地址。"
+        )
+
+    dp_cfg = manifest.get("designPreview")
+    if isinstance(dp_cfg, dict):
+        tdir = str(dp_cfg.get("targetDir") or "").strip()
+        dprefix = str(dp_cfg.get("domainPrefix") or dp_cfg.get("previewUrl") or "").strip().rstrip("/")
+        if tdir and tdir.lower() != "none":
+            url_note = (
+                f"，域名前缀：`{dprefix}`（原型预览网址：`{dprefix}/<subproject>/index.html`）"
+                if dprefix
+                else "（尚未配置 `domainPrefix` 域名前缀，请向用户补充确认以便设计好原型后直接给出网站预览地址）"
+            )
+            parts.append(f"原型预览 Web Server：本机目录 `{tdir}`{url_note}。")
+    elif role in ("solo", "tech-lead"):
+        parts.append(
+            "原型预览配置（待确认）：`_sdlc/manifest.json` 尚未配置 `designPreview`。"
+            "开始规划或涉及界面工作前，请直接向用户询问本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`，无需询问是否 `remote`；不启用记 `none`）并持久化，以便设计好原型后直接把对应网站地址发给 PO。"
         )
 
     return " ".join(parts)
@@ -239,11 +264,26 @@ def main() -> None:
     role = resolve_role(sys.argv)
     roots = find_all_sdlc_roots(payload)
     if not roots:
-        role_note = f"（当前插件角色：`{role}`）" if role != "solo" else ""
-        msg = (
-            f"[gzdc-sdlc] 当前工作区未启用 `_sdlc/`{role_note}（插件处于待命状态，常规开发请求请正常执行；"
-            "仅当用户明确要求初始化或接入 gzdc-sdlc 时，才调用 `gzdc-sdlc-init` 或 `gzdc-project-onboarder`）。"
-        )
+        cwd = str(payload.get("cwd") or payload.get("workspace_root") or os.getcwd())
+        tl_anchor = os.path.join(cwd, ".role.tech-lead.md")
+        if role == "tech-lead" and os.path.isfile(tl_anchor):
+            msg = (
+                "[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `.role.tech-lead.md`，但尚未初始化 `_sdlc/` 目录："
+                "当人类 PO 发送初始化指令，或首次向你提出业务需求时，请先读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的完整参数"
+                "（`projectCode`、`initialVersion`、`devBranch`、`designPreview`、`environments`、`scrumBackend` / `outlineRootFolder`），"
+                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（子项目/`has_ui`/DB 直接看代码与 `AGENTS.md` 识别，存量数据库与部署脚本统一迁入 `_sdlc/` 并推送 `devBranch`；"
+                "**若发生了存量脚本迁移，必须在回复中向用户清晰列出 `原路径 -> _sdlc 新路径` 的迁移对照清单**），严禁绕过 `_sdlc/` 直接修改业务源码！"
+            )
+            if host in ("claude", "codex", "qwen"):
+                rules_text = load_bundled_rules()
+                if rules_text:
+                    msg = f"{msg}\n\n{rules_text}"
+        else:
+            role_note = f"（当前插件角色：`{role}`）" if role != "solo" else ""
+            msg = (
+                f"[gzdc-sdlc] 当前工作区未启用 `_sdlc/`{role_note}（插件处于待命状态，常规开发请求请正常执行；"
+                "仅当用户明确要求初始化或接入 gzdc-sdlc 时，才调用 `gzdc-sdlc-init` 或 `gzdc-project-onboarder`）。"
+            )
     else:
         multi = len(roots) > 1
         msg = "\n".join(summarize_root(r, multi, role) for r in roots)

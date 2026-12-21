@@ -1158,6 +1158,7 @@ def is_local_or_dev_compose_path(path_str: str) -> bool:
     if (
         "_sdlc/deploy/infra/local/" in lower
         or "_sdlc/deploy/infra/dev/" in lower
+        or "_sdlc/deploy/infra/test/" in lower
         or "_sdlc/deploy/infra/uat/" in lower
     ):
         return True
@@ -1198,6 +1199,7 @@ def is_local_or_dev_compose_invocation(compose_tokens: list[str], effective_cwd:
     return (
         "/_sdlc/deploy/infra/local/" in cwd_lower
         or "/_sdlc/deploy/infra/dev/" in cwd_lower
+        or "/_sdlc/deploy/infra/test/" in cwd_lower
         or "/_sdlc/deploy/infra/uat/" in cwd_lower
     )
 
@@ -1501,9 +1503,11 @@ def check_dangerous_kubectl_delete(sanitized_cmd: str) -> bool:
                         or not (
                             mf_norm.startswith("_sdlc/deploy/infra/local/")
                             or mf_norm.startswith("_sdlc/deploy/infra/dev/")
+                            or mf_norm.startswith("_sdlc/deploy/infra/test/")
                             or mf_norm.startswith("_sdlc/deploy/infra/uat/")
                             or "/_sdlc/deploy/infra/local/" in mf_norm
                             or "/_sdlc/deploy/infra/dev/" in mf_norm
+                            or "/_sdlc/deploy/infra/test/" in mf_norm
                             or "/_sdlc/deploy/infra/uat/" in mf_norm
                         )
                     ):

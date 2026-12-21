@@ -3,7 +3,7 @@
 **显示名称**：GZDC SDLC (Ops) (Claude Code)  
 **插件标识**：`gzdc-sdlc-Ops-claude`（清单名：`gzdc-sdlc-ops-claude`）  
 **角色模式**：`ops`（@Ops 部署与存量核查版 · ops）  
-**当前版本**：`2.3.0`
+**当前版本**：`2.3.1`
 
 ---
 
@@ -34,13 +34,13 @@ flowchart TD
     end
 
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
-        S1["gzdc-sdlc-init<br/>前置确认 Git 开发分支 · 新老项目初始化 (支持直连 Outline)"]
+        S1["gzdc-sdlc-init<br/>前置确认 Git 分支、本机 Web Server 目录+域名前缀、环境与 IP"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
         S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 7 态 Scrum"]
-        S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (分级确认) ↔ 按需就近内链流程图"]
+        S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (同步本机目录并发域名前缀网址) ↔ 按需流程图"]
         S4["gzdc-sdlc-db<br/>多库 DB 双轨 (01_DDL / 02_Seed / 03_Data)"]
-        S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + local/dev/uat/prd)"]
-        S9["gzdc-sdlc-ops<br/>存量数据影响核查 + local/dev/uat 自动部署 & prd 确认部署"]
+        S5["gzdc-sdlc-infra<br/>Infra (dockerfiles + 按需 local/dev/test/uat/prd)"]
+        S9["gzdc-sdlc-ops<br/>存量数据影响核查 + 非生产环境自动部署 & prd 确认部署"]
         S8["gzdc-sdlc-qa<br/>git diff 审查 + Dev 实测 & UAT/Prd Smoke Test + 缺陷建单"]
         S6["gzdc-sdlc-archive<br/>Full 合流 + 归档 Sprint + 合入 devBranch 打 Tag 推送并删本地版本分支"]
     end
@@ -68,7 +68,7 @@ flowchart TD
 ```text
 gzdc-sdlc-Ops-claude/
 ├── .claude-plugin/
-│   └── plugin.json                     # Claude Code 插件清单（v2.3.0 · @Ops 部署与存量核查版 · ops）
+│   └── plugin.json                     # Claude Code 插件清单（v2.3.1 · @Ops 部署与存量核查版 · ops）
 ├── README.md                           # 插件快速说明与安装方式
 ├── assets/
 │   └── logo.svg                        # 插件图标

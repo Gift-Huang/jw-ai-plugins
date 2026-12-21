@@ -9,7 +9,7 @@
 - **`core/gzdc-sdlc/`**：唯一维护源码（通用 Skills、Rules、多端与多角色兼容 Python Hook 脚本、Subagent 定义与设计文档）。
 - **`scripts/build_targets.py`**：零依赖构建脚本，负责将 `core/gzdc-sdlc/` 编译为 **5 种角色 × 4 大平台 = 20 个独立插件目录**：
   - **单兵全栈版 (`solo`)**：`gzdc-sdlc-{antigravity,claude,codex,qwen}/`
-  - **总控与架构版 (`tech-lead`)**：`gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}/`
+  - **技术 Leader 版 (`tech-lead`)**：`gzdc-sdlc-TechLead-{antigravity,claude,codex,qwen}/`
   - **实现与自测版 (`developer`)**：`gzdc-sdlc-Developer-{antigravity,claude,codex,qwen}/`
   - **部署与存量核查版 (`ops`)**：`gzdc-sdlc-Ops-{antigravity,claude,codex,qwen}/`
   - **独立审查与测试版 (`qa`)**：`gzdc-sdlc-QA-{antigravity,claude,codex,qwen}/`

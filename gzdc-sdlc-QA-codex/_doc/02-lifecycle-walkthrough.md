@@ -18,13 +18,13 @@ sequenceDiagram
     Hook->>Main: SessionStart 注入版本、冻结路径、活跃 sprint 及按角色分权的 Git 状态
     User->>Main: "按 gzdc-sdlc 极简规范初始化或接入当前项目"
     alt 全新项目
-        Main->>User: 询问确认是否启用 Git 与开发分支 devBranch + 不确定参数 + Scrum 选 Outline 还是本地
+        Main->>User: 询问确认是否启用 Git 与开发分支 devBranch + 本机 Web Server 目录与域名前缀 + 实际环境与 IP + Scrum 选 Outline 还是本地
         User-->>Main: 确认参数（若不启用 Git 则记 git.enabled: false 仅改本地文件）
         Main->>Main: gzdc-sdlc-init 按确认参数配置 Git 分支并建 _sdlc/
     else 已有项目
         Main->>Sub: 调用 gzdc-project-onboarder (discover 只读盘点 Git 分支、存量资产与引用脚本)
         Sub-->>Main: 返回推断参数、Git 分支状态、存量资产与迁移影响面
-        Main->>User: 询问确认开发分支 devBranch + 参数 + Scrum 选 Outline/本地 + 存量资产选 migrate 或 _ref.md
+        Main->>User: 询问确认开发分支 devBranch + 本机 Web Server 目录与域名前缀 + 未知环境与 IP + Scrum 选 Outline/本地 + 存量资产选 migrate 或 _ref.md
         User-->>Main: 确认参数与模式
         Main->>Sub: 调用 gzdc-project-onboarder (apply 执行标准迁移或建 _ref.md，落盘 Git 与 Scrum 配置)
     end

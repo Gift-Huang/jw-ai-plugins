@@ -1541,6 +1541,115 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                         f"{role_name} should be hard-denied on: {forbidden_cmd}",
                     )
 
+    def test_tech_lead_positioning_domain_prefix_and_partial_env_ips(self) -> None:
+        # 1. Tech-Lead targets reflect Technical Leader (product prototype & technical solution design), not PM + Architect
+        for host in HOSTS:
+            tl_dir = REPO_ROOT / f"gzdc-sdlc-TechLead-{host}"
+            tl_rules = (tl_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            tl_readme = (tl_dir / "README.md").read_text(encoding="utf-8")
+            self.assertIn("技术 Leader", tl_rules)
+            self.assertIn("产品原型与技术方案设计", tl_rules)
+            self.assertIn("先和人类 PO 确认原型与技术细节", tl_rules)
+            self.assertNotIn("PM + 系统架构师", tl_rules)
+            self.assertNotIn("PM + 系统架构师", tl_readme)
+
+            scrum_md = (tl_dir / "skills" / "gzdc-sdlc-scrum" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("后面由其他人直接添加进 Sprint", scrum_md)
+            self.assertIn("集中向人类 PO 确认原型与技术细节", scrum_md)
+
+            dev_dir = REPO_ROOT / f"gzdc-sdlc-Developer-{host}"
+            dev_rules = (dev_dir / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("通知 `@Tech-Lead` 先与 PO 确认原型和技术细节", dev_rules)
+
+            init_md = (tl_dir / "skills" / "gzdc-sdlc-init" / "SKILL.md").read_text(encoding="utf-8")
+            design_md = (tl_dir / "skills" / "gzdc-sdlc-design" / "SKILL.md").read_text(encoding="utf-8")
+            readme_tpl = (
+                tl_dir / "skills" / "gzdc-sdlc-init" / "resources" / "sdlc_readme.md.tpl"
+            ).read_text(encoding="utf-8")
+            manifest_tpl = json.loads(
+                (tl_dir / "skills" / "gzdc-sdlc-init" / "resources" / "manifest.json.tpl").read_text(
+                    encoding="utf-8"
+                )
+            )
+
+            self.assertIn("domainPrefix", init_md)
+            self.assertIn("targetDir", init_md)
+            self.assertIn("dev + prd", init_md)
+            self.assertIn("uat + prd", init_md)
+            self.assertIn("outlineRootFolder", init_md)
+            self.assertIn(".role.*.md", init_md)
+            self.assertIn("原路径 -> _sdlc 新路径", init_md)
+            self.assertIn("AGENTS.md", init_md)
+            onboarder_md = (tl_dir / "agents" / "gzdc-project-onboarder.toml" if host == "codex" else tl_dir / "agents" / "gzdc-project-onboarder.md").read_text(encoding="utf-8")
+            self.assertIn("原路径 -> _sdlc 新路径", onboarder_md)
+            self.assertIn("domainPrefix", design_md)
+            self.assertNotIn("scp -o BatchMode=yes", design_md)
+            self.assertIn("服务器 IP 地址", readme_tpl)
+            self.assertIn("domainPrefix", manifest_tpl["designPreview"])
+            self.assertIn("environments", manifest_tpl)
+
+        # 2. SessionStart injects configured domainPrefix preview URL and partial env IPs (e.g. uat + prd)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_sdlc_repo(
+                Path(tmp),
+                manifest={
+                    "currentVersion": "0.2.0",
+                    "git": {"enabled": True, "devBranch": "dev", "worktreeRoot": "../.WorkTree"},
+                    "designPreview": {
+                        "targetDir": "/var/www/html/prototypes/demo",
+                        "domainPrefix": "https://proto.example.com/demo/",
+                    },
+                    "environments": {
+                        "uat": "10.20.30.11",
+                        "prd": "10.20.30.22",
+                    },
+                },
+            )
+            tl_msg = run_hook(
+                REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("技术 Leader", tl_msg)
+            self.assertIn("https://proto.example.com/demo/<subproject>/index.html", tl_msg)
+            self.assertIn("uat (10.20.30.11), prd (10.20.30.22)", tl_msg)
+
+            ops_msg = run_hook(
+                REPO_ROOT / "gzdc-sdlc-Ops-antigravity",
+                "session-context.py",
+                {"cwd": str(root)},
+                ["--host", "antigravity", "--role", "ops"],
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("uat (10.20.30.11), prd (10.20.30.22)", ops_msg)
+
+            # 2b. Uninitialized agent-hub workspace with .role.tech-lead.md instructs zero-prompt gzdc-sdlc-init
+            with tempfile.TemporaryDirectory() as tmp_uninit:
+                uninit_tl_ws = Path(tmp_uninit) / "uninit_tl_ws"
+                uninit_tl_ws.mkdir(parents=True, exist_ok=True)
+                (uninit_tl_ws / ".role.tech-lead.md").write_text("# role anchor\n", encoding="utf-8")
+                pre_init_msg = run_hook(
+                    REPO_ROOT / "gzdc-sdlc-TechLead-antigravity",
+                    "session-context.py",
+                    {"cwd": str(uninit_tl_ws)},
+                    ["--host", "antigravity", "--role", "tech-lead"],
+                )["injectSteps"][0]["systemMessage"]["systemMessage"]
+                self.assertIn("100% 免询问", pre_init_msg)
+                self.assertIn("原路径 -> _sdlc 新路径", pre_init_msg)
+
+            # 3. `_sdlc/deploy/infra/test/` compose down -v and k8s delete (in test namespace) are allowed without confirmation
+            for cmd in (
+                "docker compose -f _sdlc/deploy/infra/test/docker-compose.yml down -v",
+                "kubectl delete -n myapp-test -f _sdlc/deploy/infra/test/app.yaml",
+            ):
+                res_test_env = run_hook(
+                    REPO_ROOT / "gzdc-sdlc-Ops-antigravity",
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(root), "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}},
+                    ["--host", "antigravity", "--role", "ops"],
+                )
+                self.assertEqual(res_test_env["decision"], "allow", f"test env infra cmd blocked: {cmd}")
+
 
 if __name__ == "__main__":
     unittest.main()

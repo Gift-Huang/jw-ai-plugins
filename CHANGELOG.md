@@ -5,6 +5,21 @@ All notable changes to this repository will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-12-21
+
+### Changed
+- **升级 `gzdc-sdlc-init` 与 `gzdc-project-onboarder` 为「代码自动识别 + 存量统一迁入 `_sdlc/` + `agent-hub` 全程零询问」模式**：
+  - **全模式通用免问与强制迁移清单汇报**：子项目清单、前端标识（`has_ui`）与数据库实例（`main` / `none`）一律通过扫描代码与依赖自动识别，冻结目录（`inactive`）仅以仓库根目录 `AGENTS.md` 明确声明为准，不再向用户猜测追问；老项目存量数据库脚本、部署脚本与静态原型不再询问 `migrate vs external_ref`，统一按标准物理迁入 `_sdlc/` 并同步更新全仓路径引用，**凡实际发生存量脚本或原型迁移，初始化完成后必须在回复中清晰列出 `原路径 -> _sdlc 新路径` 对照清单及已更新引用的文件列表**。
+  - **`agent-hub` 团队托管环境（`.role.*.md`）100% 零询问直通**：直接读取 `agent-hub` 预先配置并下发的 `projectName`、`projectCode`、`initialVersion`、`devBranch`、`designPreview`、`environments` 与 `scrumBackend` / `outlineRootFolder`（自动按 `<Root Folder> / <项目名> / 迭代管理` 建树或走本地 `_sdlc/scrum/`），全程零提问完成初始化并推送 `<devBranch>`；当人类 PO 首次向 `@Tech-Lead` 提业务需求且仓库尚无 `_sdlc/` 时，由 `@Tech-Lead` 免询问自动先行完成 `gzdc-sdlc-init` 后无缝衔接需求规划。
+- **修正 `@Tech-Lead` 角色定位为「技术 Leader（主要负责产品原型与技术方案设计）」**：
+  - 将全矩阵插件元数据、角色章程、SessionStart 提示词、门禁报错文案及团队协同文档中 `@Tech-Lead` 的角色描述由原「PM + 系统架构师」统一修正为**「技术 Leader（主要负责产品原型与技术方案设计）」**。
+- **简化 `gzdc-sdlc-init` / `gzdc-sdlc-design` 原型预览 Web Server 配置为「本机目录 + 域名前缀（`domainPrefix`）」**：
+  - 初始化与首次设计原型询问 Web Server 时，**不再询问是否 `remote`**，直接询问**本机 Web Server 目录（`targetDir`）**与**访问域名前缀（`domainPrefix`）**（无需托管时记 `none`）；原型设计完成并自动覆盖拷贝至 `<targetDir>/<subproject>/` 后，直接拼接 `<domainPrefix>/<subproject>/index.html`（及按需产出的 `flow-*.html`）完整网站预览地址发给人类 PO。
+- **完善 `gzdc-sdlc-init` 对未知 `dev / test / uat / prd` 环境与对应服务器 IP 地址的询问及按需登记机制**：
+  - 初始化（及 `gzdc-project-onboarder` 老项目盘点接入）时，若未知项目的 `dev / test / uat / prd` 环境构成，主动向用户询问实际拥有的环境（不强求全套环境，如可能仅有 `dev + prd` 或 `uat + prd`）并记录各环境对应的服务器 IP 地址至 `_sdlc/README.md` 与 `_sdlc/manifest.json`（`environments`），同时在 `guard-dangerous-cmd.py`、`gzdc-sdlc-infra` 与 `gzdc-sdlc-ops` 中同步补齐对 `_sdlc/deploy/infra/test/` 测试环境目录的同级支持。
+- **强化 PO 指令“开始开发 Sprint”时 `@Tech-Lead` 全量 Tasks「实施详情」预检门禁（防他人后续补录裸单直接开写）**：
+  - 当 PO 让开始开发 Sprint 时，`@Tech-Lead`（及 `solo` 模式）必须先拉取最新 `sprint{x.y.z}`（本地文件或 Outline MCP）逐条检查全部 Tasks 是否均已具备完整锁定的第 8 列「实施详情」；凡发现后续由其他人直接添加、尚无「实施详情」的 Task，严禁直接派单开发，必须先与 PO 确认原型与技术细节并全部锁死后再派单给 `@Developer`（`@Developer` 领单发现无「实施详情」裸单时亦暂停退回 `@Tech-Lead`）。
+
 ## [2.3.0] - 2026-12-20
 
 ### Added

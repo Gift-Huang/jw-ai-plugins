@@ -30,3 +30,6 @@ venv/
 .mcp.json
 .codex/config.toml
 .qwen/settings.json
+
+# Local archived docs
+/doc/

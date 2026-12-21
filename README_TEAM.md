@@ -10,14 +10,14 @@
 
 ## 一、为什么多 AI 组团需要 4 个物理隔离的角色插件？
 
-遵循**「无利益冲突的岗位合并，存在运动员/裁判员冲突或环境/生产高危权限的岗位物理隔离」**原则，我们将传统软件研发的 6 个技术岗位（项目经理、系统架构师、全栈工程师、运维发布工程师、代码审查员、测试工程师）收敛为 **4 个独立 AI 角色**。
+遵循**「无利益冲突的岗位合并，存在运动员/裁判员冲突或环境/生产高危权限的岗位物理隔离」**原则，我们将软件研发的技术岗位（技术 Leader、全栈工程师、运维发布工程师、代码审查员、测试工程师）收敛为 **4 个独立 AI 角色**。
 
-如果给不同 AI 角色装同一套无权限区分的插件，很容易出现“架构师聊完顺手把代码写了”、“运维遇到部署报错擅自改生产脚本”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库从同一套 `_sdlc/` 核心协议编译出 **4 套物理隔离的角色插件 × 4 大平台 = 16 个团队专用插件包**：
+如果给不同 AI 角色装同一套无权限区分的插件，很容易出现“技术 Leader 聊完方案顺手把代码写了”、“运维遇到部署报错擅自改生产脚本”或“测试员测出 Bug 自己下场替开发改代码（裁判下场踢球）”。因此本仓库从同一套 `_sdlc/` 核心协议编译出 **4 套物理隔离的角色插件 × 4 大平台 = 16 个团队专用插件包**：
 
 | 群内角色 | 合并承担的岗位 | 推荐 CLI 选型 | 内置组件（最小权限裁剪） | Python Hook 物理硬门禁（代码级防越权） |
 | :--- | :--- | :--- | :--- | :--- |
 | **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、批准 `Prd` 生产部署与上线归档、裁决生产异常或连续未收敛熔断 |
-| **`@Tech-Lead`**<br/>`TechLead` 插件 | 项目统筹 (PM) + 系统架构师 (Architect) | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责确认 `devBranch`、方案与新页原型后派单，及上线确认后归档合流） |
+| **`@Tech-Lead`**<br/>`TechLead` 插件 | 技术 Leader（主要负责产品原型与技术方案设计） | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责确认 `devBranch`、本机 Web Server 目录与域名前缀、环境与 IP 清单，设计产品原型与技术方案获 PO 确认后派单，及上线确认后归档合流） |
 | **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署/SQL 脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **硬门禁禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 通过` |
 | **`@Ops`**<br/>`Ops` 插件 | 多环境部署执行员 + 数据库存量影响核查员 | `codex` / `qwen` / `agy` / `claude` | **1 Skill + 1 Subagent**<br/>`ops` + `release-gatekeeper` | **仓库全部业务代码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/`）100% 硬门禁只读**（仅允许写本机 CLI 配置目录装配 SSH/DB/K8s MCP 与 `/tmp/`）；`local/dev/uat` 免确认自动部署（需补 `03_Data` 或报错打回开发，连续 2 次未过熔断通知 PO）；**`prd` 部署强制要求 PO 确认**（`prd` 缺迁移或报错立即中断通知 PO） |
 | **`@QA`**<br/>`QA` 插件 | Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署与 DB 脚本全局强制只读，禁执行 `prd` 部署**；不出冗余报告，仅允许更新 `sprint*.md`（标 `✅ 通过` / `❌ 未通过` 及新增 `🐛 缺陷` 任务）、在 `e2e/`/`qa/`/`test-results/` 写独立黑盒测试脚本及配本机 CLI 目录 |
@@ -38,6 +38,7 @@
 ## 二、跨服务器（多机器）`Dev → Ops → QA → UAT/Prd → Tech-Lead` 接力工作流
 
 4 个角色通常部署在**不同的电脑或独立服务器**上，通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录：
+- **`@Tech-Lead` 启动 Sprint 全量 Tasks 预检（防他人补录裸单直接开写）**：每当 PO 让开始开发 Sprint 时，`@Tech-Lead` 必先全量检查 `sprint{x.y.z}` 的全部 Tasks 是否均已有完整第 8 列「实施详情」；若有后面其他人直接添加、尚未写「实施详情」的 Task，必须先与 PO 确认原型与技术细节并全部锁死后，才 `git push` 派单给 `@Developer`（`@Developer` 领单若发现漏网空详情裸单也会暂停退回 `@Tech-Lead`）。
 - **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、删除本机 worktree，置为 `🔵 待验收` 并 `git push origin {x.y.z}` 转交 `@Ops`。
 - **防卡旧版本分支三步同步**：`@Developer`、`@Ops` 与 `@QA` 每次动作前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`。
 - **`@Ops` 存量数据预检与 2 次熔断**：`@Ops` 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据。`local / dev / uat` 免确认自动部署——若需补充/修补 `03_Data` 或部署脚本报错，不写 Sprint 任务直接通知 `@Developer` 修复（`@Developer` 修改 2 次仍未通过则中断部署并通知 PO）；`prd` 必须获 PO 显式确认，且一旦发现 `prd` 存量数据仍需补 `03_Data` 或部署报错，立即中断并通知 PO 决策。
@@ -47,13 +48,14 @@
 sequenceDiagram
     autonumber
     actor PO as 人类 PO
-    participant TL as @Tech-Lead (总控与架构)
+    participant TL as @Tech-Lead (技术 Leader：产品原型与技术方案)
     participant DEV as @Developer (实现与自测)
     participant OPS as @Ops (存量核查与多环境部署)
     participant QA as @QA (独立审查与测试/冒烟)
 
-    PO->>TL: 确认开发分支 devBranch / 提出本 Sprint 目标与拍板方案/新页原型
-    TL->>DEV: 切出 {x.y.z} 分支 -> 同步 HTML 原型 + 在 sprint{x.y.z} 锁死第 8 列「实施详情」(⚪ 待开始) -> git push 派单 @Developer
+    PO->>TL: 指令开始开发当前 Sprint / 提出需求与拍板方案及新页原型
+    TL->>TL: 拉取最新 sprint{x.y.z} 全量检查全部 Tasks（若有他人后续添加无「实施详情」的 Task，先与 PO 确认原型与技术细节）
+    TL->>DEV: 切出/同步 {x.y.z} 分支 -> 同步 HTML 原型 + 确认全部 Tasks 均已锁死第 8 列「实施详情」(⚪ 待开始) -> git push 派单 @Developer
 
     DEV->>DEV: 三步同步最新 {x.y.z} -> 在本机 ../.WorkTree/<repo>/<TaskID> 开发代码+单测+01_DDL/02_Seed/03_Data+infra -> merge 并清理 worktree
     DEV->>OPS: 自测全绿 + auditor 核查 -> 置为 🔵 待验收 -> git push origin {x.y.z} 转交 @Ops
@@ -82,7 +84,7 @@ sequenceDiagram
 
 | 当前角色 | 核心阶段 | 显式命令示例 | 自然语言派单 Prompt 示例 |
 | :--- | :--- | :--- | :--- |
-| **`@Tech-Lead`** | 初始化定 `devBranch` / 切 `{x.y.z}` 分支锁契约 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `从开发分支切出当前版本分支，为退款需求生成离线 HTML 原型，确认方案后在当前 sprint 锁死实施详情并推送版本分支派单` |
+| **`@Tech-Lead`** | 初始化定 `devBranch` / 全量预检 Sprint 锁契约派单 | `/gzdc-sdlc-init`<br/>`/gzdc-sdlc-design`<br/>`/gzdc-sdlc-scrum` | `开始开发当前 sprint（先全量检查全部 tasks 是否都已有实施详情，若有后面补录尚无详情的 task 先和我确认原型与技术细节，全部锁死后推送派单）` |
 | **`@Developer`** | `../.WorkTree` 按 Task 隔离编码、修复缺陷与提测 | `/gzdc-sdlc-scrum`<br/>`/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `切到当前版本分支 git pull，在项目同级 ../.WorkTree 完成代码、增量 SQL、部署脚本与单测，合并清理 worktree 后置为 🔵 待验收并 git push 转交 @Ops` |
 | **`@Ops`** | 存量数据迁移影响核查与 `Dev / UAT / Prd` 部署 | `/gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 改动对目标库真实存量数据的影响并部署 Dev（或按指令部署 UAT / 获 PO 确认后部署 Prd），完成后通知 @QA` |
 | **`@QA`** | 独立审查、`Dev` 实测、`UAT/Prd` Smoke Test 与缺陷建单 | `/gzdc-sdlc-qa` | `对 @Ops 已部署到 Dev 的 🔵 待验收 任务做独立 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test），有问题直接在 Sprint 新增 🐛 缺陷单并更新通过/未通过状态` |

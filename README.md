@@ -1,7 +1,7 @@
 # jw-ai-plugins — `GZDC SDLC`
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Version: 2.3.0](https://img.shields.io/badge/Version-2.3.0-0F766E.svg)](./CHANGELOG.md)
+[![Version: 2.3.1](https://img.shields.io/badge/Version-2.3.1-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
 一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。
@@ -31,7 +31,7 @@
 - **情景 1：个人使用 AI 工具做软件开发（默认推荐 · 本页介绍此模式）**
   1 名开发者配合 1 个全能 AI 工具包办需求对齐、原型设计、编码、增量部署脚本、自测与发版归档，直接阅读下文并安装四端全栈版插件（`gzdc-sdlc-antigravity` / `claude` / `codex` / `qwen`）即可。
 - **情景 2：多 AI 角色组团协同开发（`1 Human PO + 4 Agents` 角色隔离模式）**
-  如果你需要组建 `@Tech-Lead`（总控架构）、`@Developer`（实现自测）、`@Ops`（存量数据核查与 Dev/UAT/Prd 多环境部署）、`@QA`（独立审查、实测/Smoke Test 与 Sprint 缺陷建单）多个 AI 机器人组团分工、运动员/裁判员物理隔离并串行 `git pull / push` 接力开发，请点击查阅专门指南 👉 **[《多 AI 角色组团协同开发指南（角色专用插件与安装）》](./README_TEAM.md)**。
+  如果你需要组建 `@Tech-Lead`（技术 Leader：产品原型与技术方案设计）、`@Developer`（实现自测）、`@Ops`（存量数据核查与多环境部署）、`@QA`（独立审查、实测/Smoke Test 与 Sprint 缺陷建单）多个 AI 机器人组团分工、运动员/裁判员物理隔离并串行 `git pull / push` 接力开发，请点击查阅专门指南 👉 **[《多 AI 角色组团协同开发指南（角色专用插件与安装）》](./README_TEAM.md)**。
 
 ---
 
@@ -43,8 +43,8 @@
 ../.WorkTree/<你的项目目录名>/<TaskID>/      # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
 <你的项目根目录>/
 └── _sdlc/
-    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、子项目矩阵(active/inactive)、环境清单、托管模式
-    ├── manifest.json                        # 【机器门禁配置】极简配置（基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git 配置）
+    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP清单、托管模式
+    ├── manifest.json                        # 【机器门禁配置】极简配置（基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git / designPreview / environments）
     │
     ├── scrum/                               # 1. 迭代管理（本地模式结构如下；若选 Outline 云端模式则仅放一个 _ref.md）
     │   ├── README.md                        #    迭代路线图总表（对应 Outline「迭代管理」）
@@ -63,8 +63,9 @@
         │   └── delta/0.1.0/                 #    本迭代增量脚本（01_DDL / 通用或分环境 02_Seed / 03_Data）
         └── infra/
             ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
-            ├── local/                       #    本地开发联调编排（如 docker-compose.yml）
-            ├── dev/                         #    开发测试环境部署脚本与配置
+            ├── local/                       #    （按需）本地开发联调编排（如 docker-compose.yml）
+            ├── dev/                         #    （按实际拥有环境建，不一定有全套）开发环境部署脚本与配置
+            ├── test/                        #    （按需）测试环境部署脚本与配置
             ├── uat/                         #    （按需）UAT 验收环境部署脚本与配置
             └── prd/                         #    生产环境部署配置（如 K8s 清单，按需启用 full/ + delta/{x.y.z}/ 双轨）
 ```
@@ -83,8 +84,8 @@
 
 | 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点代码库与本地 Git 分支（老项目自动唤起 `gzdc-project-onboarder`），向你确认是否启用 Git 及选定开发分支 `devBranch`（不启用 Git 则仅改本地文件）、项目短码、子项目、环境、Scrum 选本地或 Outline、老资产接入模式，确认后落盘 `_sdlc/`。 |
-| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开；既有页明确小改同步直通，新功能/新页/大幅改版请用户确认）；高复杂拓扑按需生成在功能局部容器内就近挂载且原位回跳的 `flow-*.html` 并回填至 Sprint 条目。 |
+| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点代码库与本地 Git 分支（老项目自动唤起 `gzdc-project-onboarder`），向你确认是否启用 Git 及选定开发分支 `devBranch`、项目短码、子项目、本机 Web Server 目录与域名前缀、实际环境（如 `dev+prd` 或 `uat+prd`）及对应 IP 地址、Scrum 选本地或 Outline、老资产接入模式，确认后落盘 `_sdlc/`。 |
+| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开），自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给用户（既有页明确小改告知网址直通，新功能/新页/大幅改版等用户确认）；高复杂拓扑按需生成就近挂载且原位回跳的 `flow-*.html` 并回填至 Sprint 条目。 |
 | **3. 录入条目与 `.WorkTree` 单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 从开发分支切出 `{x.y.z}` 版本分支，按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 在 `sprint{x.y.z}` 锁死第 8 列「实施详情」，在项目同级 `../.WorkTree` 建该 Task 的 worktree 完成开发自测，合并回本地 `{x.y.z}` 分支后自动删除 worktree。 |
 | **4. 整 Sprint `.WorkTree` 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐未决「实施详情」与 UI 原型；敲定后从开发分支切出 `{x.y.z}`，按依赖顺序为各 Task 在 `../.WorkTree` 隔离开发、逐个合并回本地 `{x.y.z}` 并清理 worktree，途中零追问。 |
 | **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |

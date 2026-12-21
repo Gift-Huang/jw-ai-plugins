@@ -1,9 +1,9 @@
 ---
 name: gzdc-sdlc-ops
 description: >-
-  Multi-environment (local, dev, uat, prd) read-only deployment execution and live database
+  Multi-environment (actual project subset among local, dev, test, uat, prd) read-only deployment execution and live database
   data-impact / 03_Data migration verification workflow. Before deploying, checks delta/{x.y.z}/ DB
-  changes against target environment live data: auto-deploys local, dev, and uat without confirmation
+  changes against target environment live data: auto-deploys local, dev, test, and uat without confirmation
   (bouncing back to @Developer without creating Sprint tasks if 03_Data migration/patch is needed or
   deployment fails, aborting and notifying PO after 2 failed fix attempts); requires explicit PO
   confirmation before prd deployment (immediately aborting and alerting PO if prd live data requires
@@ -12,13 +12,13 @@ description: >-
 
 # 多环境部署执行与存量数据影响核查 (`gzdc-sdlc-ops`)
 
-本技能用于按照 `_sdlc/deploy/`（DB 增量脚本 + Infra 环境编排）将待发布版本 `{x.y.z}` 部署至目标环境（**`local` / `dev` / `uat` / `prd`**），并在执行前核查数据库改动对目标环境现有存量数据的影响。
+本技能用于按照 `_sdlc/deploy/`（DB 增量脚本 + Infra 环境编排）与 `_sdlc/README.md` / `manifest.json` 登记的实际环境与服务器 IP 地址，将待发布版本 `{x.y.z}` 部署至目标环境（按项目实际拥有的环境执行，如 **`local` / `dev` / `test` / `uat` / `prd`** 中的实际组合，不一定有全套环境），并在执行前核查数据库改动对目标环境现有存量数据的影响。
 
 > **运维角色（`@Ops`）隔离与安全红线**：
 > 1. **仓库文件 100% 只读**：多角色模式下，`@Ops` 对所有业务源码、开发单测、`_sdlc/scrum/` 任务表、`_sdlc/design/` 原型及 `_sdlc/deploy/`（DB SQL 与 Infra 部署脚本）**全局强制只读**（不在 Sprint 新建任何任务，也不直接动手改 SQL 或部署脚本；仅允许在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 自助配置连接目标环境的 SSH/DB/K8s MCP、Skill 与本地 Rule，以及写入系统 `/tmp/` 临时目录，严禁篡改 `.role.*.md` 与门禁脚本自身）。*（注：在单兵 `solo` 模式下，发现 `local/dev/uat` 需补 `03_Data` 或修部署脚本时，由单兵 Agent 自行切回开发态在 `../.WorkTree` 修复合并后再继续部署。）*
-> 2. **环境审批分级**：**`local`、`dev`、`uat` 免确认自动执行部署**；**`prd` 生产环境部署必须先向人类 PO 汇报变更范围并获得显式确认批准**。
+> 2. **环境审批分级**：**`local`、`dev`、`test`、`uat` 免确认自动执行部署**；**`prd` 生产环境部署必须先向人类 PO 汇报变更范围并获得显式确认批准**。
 > 3. **异常分流与 2 次修改熔断**：
->    - **`local` / `dev` / `uat`**：无论是存量数据需要补充/修补 `03_Data` 脚本，还是部署脚本 / `01_DDL` 执行报错，一律直接通知 `@Developer` 修复后重部署；**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
+>    - **`local` / `dev` / `test` / `uat`**：无论是存量数据需要补充/修补 `03_Data` 脚本，还是部署脚本 / `01_DDL` 执行报错，一律直接通知 `@Developer` 修复后重部署；**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
 >    - **`prd`**：无论是在部署前检查发现生产库真实存量数据仍需补 `03_Data` 迁移，还是 `prd` 部署执行报错，**一律立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（严禁绕开 UAT 直接让 `@Developer` 改完直发 `prd`，也严禁擅自改动生产现场）。
 
 ---
@@ -33,7 +33,7 @@ description: >-
        3. `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`），确保本机处于最新待部署提交（严禁建 `.WorkTree` 或执行归档合并）。
      - 若 `manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 先完成 Git 基准分支初始化。
    - **当 `git.enabled: false`**（仅单机 `solo` 模式）：跳过 Git 同步，直接使用本地文件。
-2. 读取 `_sdlc/README.md`，确认本次指令要部署的目标环境（默认提测阶段为 `dev`，无独立 `dev` 时为 `local`；验收/发布阶段按指令为 `uat` 或 `prd`）、对应编排入口 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 指向路径）及数据库实例。
+2. 读取 `_sdlc/README.md`（及 `manifest.json` 的 `environments`），确认项目实际登记的目标环境与对应服务器 IP 地址（如仅有 `dev + prd` 或 `uat + prd` 时按实际环境流转）、对应编排入口 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 指向路径）及数据库实例。
    - *(发版前校验：若目标环境为 `uat` 或 `prd`，先调用只读子智能体 **`gzdc-release-gatekeeper`** 的 `pre-release` 模式核验当前迭代任务与增量脚本就绪状态。)*
 
 ---
