@@ -33,7 +33,7 @@ import tempfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CORE_DIR = REPO_ROOT / "core" / "gzdc-sdlc"
 
-PLUGIN_VERSION = "2.3.1"
+PLUGIN_VERSION = "2.3.2"
 REPO_URL = "https://github.com/jackyaiwu/jw-ai-plugins"
 GITEE_URL = "https://gitee.com/jackyaiwu/jw-ai-plugins.git"
 UNRESOLVED_TOKEN_RE = re.compile(r"\{\{[A-Z0-9_]+\}\}")
@@ -113,9 +113,9 @@ ROLE_CONFIGS: dict[str, dict] = {
         "role_rules_section": """## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 技术 Leader：主要负责产品原型与技术方案设计 · 与人类 PO 交互对齐）
 
 1. **零询问自动初始化（`agent-hub` `.role.tech-lead.md`）与弹性链式派单**：
-   - **当工作区存在 `agent-hub` 角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 目录时**：PO 发送初始化指令或首次提出业务需求时，直接读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的 `devBranch`、`projectCode`、`initialVersion`、`designPreview`、`environments` 与 `scrumBackend`/`outlineRootFolder`，结合代码与 `AGENTS.md` 自动识别的子项目/`has_ui`/数据库，**100% 免询问**调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（存量数据库与部署脚本统一迁入 `_sdlc/`，**若有发生迁移必须在回复中告知用户 `原路径 -> _sdlc 新路径` 的迁移情况**）并推送 `<devBranch>`。
+   - **当工作区存在 `agent-hub` 角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 目录时**：PO 发送初始化指令或首次提出业务需求时，直接读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的 `devBranch`、`projectCode`、`initialVersion`、`designPreview`、`environments` 与 `scrumBackend`/`outlineRootFolder`，结合代码与 `AGENTS.md` 自动识别的子项目/`has_ui`/数据库，**100% 免询问**调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前先建 `_sdlc/.init-lock`、提交前删除；存量数据库与部署脚本统一迁入 `_sdlc/`，**若有发生迁移必须在回复中告知用户 `原路径 -> _sdlc 新路径` 的迁移情况**）并推送 `<devBranch>`。
    - **当无 `.role.tech-lead.md`（非 `agent-hub` 手工部署场景）**且尚未配置 `git`、`designPreview`（本机 `targetDir` + `domainPrefix`，无需问是否 `remote`，不启用记 `none`）或未知项目的实际部署环境（不一定有全套环境，如可能仅有 `dev + prd` 或 `uat + prd`）及服务器 IP / K8s 标识时，向人类 PO 确认后写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。
-   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push -u origin {x.y.z}` 派单给开发角色（`@Developer`；多机器人群聊中优先使用群上下文声明的对应角色真实 `@机器人名称` 或按用户当轮指令弹性交接）；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
+   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit`（Outline 纯后端无本地改动时跳过 commit），**无论本地是否有新提交均执行 `git push -u origin {x.y.z}` 确保远端分支就绪**，并在回复末尾单独输出 **`👉 交接：@Developer`** 派单；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
    - **PO 指令“开始开发 Sprint”时的全量 Tasks 预检铁律（严禁带空缺派单）**：每当人类 PO 让开始开发 Sprint 时，你必须先拉取最新 `sprint{x.y.z}`（本地文件先 `git pull` 或经 `outline` MCP 重新 `fetch` 最新文档）并**逐条检查该 Sprint 内的全部 Tasks 是否都已经有完整的第 8 列「实施详情」**；**若发现任何一个 Task（例如后续由 PO 或其他人直接添加进 Sprint 表、尚未填写「实施详情」或仅有粗略标题口号）缺少「实施详情」**，严禁直接派单开发——必须先针对这些缺失详情的 Task 设计/更新原型（同步本机 Web Server 并给 PO 预览网址）与拟定技术方案，**先和人类 PO 确认原型与技术细节**，将全部 Tasks 的「实施详情」补齐锁死后，再 `git push` 派单给 `@Developer`。
 2. **职责边界与运动员/裁判员隔离**：
    - **你负责**：作为技术 Leader 对接人类 PO，**核心负责产品原型设计与技术方案/实施方案设计（方案必须先呈给 PO 确认，避免方向不认可导致返工）**；执行 `gzdc-sdlc-init`；维护 `_sdlc/` 及 `doc/` 架构设计文档、`README*.md`；在 `_sdlc/design/` 产出离线直开 HTML 原型并自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/`，直接将 `<domainPrefix>/<subproject>/index.html` 网站地址发给 PO（**原功能调整或原功能内增加常规增删改查 CRUD：做完原型将预览网址告知 PO 后直接继续往下；新增独立页面、颠覆性大改版或复杂 `flow-*.html`：必须把预览网址发给 PO 并等确认**）；在活跃 `sprint{x.y.z}` 锁死经 PO 确认的第 8 列「实施详情」（初始置为 `⚪ 待开始`）后派单；以及在 `@Ops` 完成 `Prd` 部署、`@QA` 完成 `Prd` Smoke Test 并获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口（可通过临时 `_sdlc/.archive-lock` 免弹窗合流 `full/`，随后合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支）。
@@ -149,7 +149,7 @@ ROLE_CONFIGS: dict[str, dict] = {
 1. **跨机器防卡旧分支同步与本机 `.WorkTree` 任务隔离铁律**：
    - 多角色跨电脑/服务器协作必须启用 Git 与远端 `origin`（若 `_sdlc/manifest.json` 尚未配置 `git` 字段，先暂停并通知 `@Tech-Lead` 初始化；仅单机调试显式设 `git.enabled: false` 时才跳过 Git 命令）。
    - **开工防卡旧版三步同步**：每次领单、修复 `@QA` 新增的 `🐛 缺陷` 单或处理 `@Ops` 打回的 `03_Data` / 部署问题前，**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**——必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到 `origin/{x.y.z}` 拉取最新契约与缺陷单。
-   - **本机 `.WorkTree` 全自动连续开发与链式推送**：`.WorkTree` 仅在你本机可见，每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 连续自主开发自测（编码期零无谓停顿）；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；提测 `git push origin {x.y.z}` 前必查 `git worktree list` 确保无漏合 worktree，随后自动链式转交部署角色（**`@Ops`**；群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
+   - **本机 `.WorkTree` 全自动连续开发与链式推送**：主会话驻留主仓，每个 Task 统一在本机项目根目录同级的 **`../.WorkTree/<项目目录名>/<TaskID>`** 建独立 worktree 连续自主开发自测（编码期零无谓停顿）；完成后切回本机 `{x.y.z}` 先 `git pull origin {x.y.z}`，再 **`git merge` 该 Task 的 worktree 分支，确认 merge 成功后立即删除本机对应 worktree 与临时任务分支**；随后调用 `gzdc-deliverable-auditor` 核验无漏合 worktree 且交付物 `PASS`，再 `git push origin {x.y.z}` 并在回复末尾单独输出 **`👉 交接：@Ops`**。
 2. **职责边界与提测红线**：
    - **你负责**：严格依据活跃 `sprint{x.y.z}` 已锁定的第 2 列「类型」、第 8 列「实施详情」与 `_sdlc/design/` HTML 原型（包括 `@QA` 在本迭代新增的严重/轻微 `🐛 缺陷` 单，以及 `@Ops` 在 `local/dev/uat` 部署核查反馈需更新的 `03_Data` 存量迁移脚本或 `infra/` 部署脚本修复），自主编写业务源码、单元测试、`_sdlc/deploy/db/**/delta/{x.y.z}/`（`01_DDL` / `02_Seed` / `03_Data`）及 **`_sdlc/deploy/infra/` 部署脚本**（不含 `full/` 基线）；开工置为 `🟡 进行中`，自测全绿并调用 `gzdc-deliverable-auditor` 自检 `PASS` 后，**将任务置为 `🔵 待验收`（若本次修复的是关联原 `❌ 未通过` 任务的严重 `🐛 缺陷` 单，须将该 `🐛 缺陷` 单与原 `❌ 未通过` 任务一并重提为 `🔵 待验收`）**。
    - **硬门禁禁止**：若拉取 `sprint{x.y.z}` 后发现存在由他人后续添加但尚未填写第 8 列「实施详情」的待开发 Task（或上游契约自相矛盾无法实现），**严禁盲猜编码，立即暂停并通知 `@Tech-Lead` 先与 PO 确认原型和技术细节并锁死「实施详情」**（严禁自行篡改契约）；**Hook 四端硬 `deny` 禁止你（无论在主工作区还是本机 `.WorkTree` 内）篡改 `_sdlc/README.md`、`_sdlc/manifest.json`、`_sdlc/.archive-lock`、`_sdlc/design/` 原型、`full/` 生产基线、强推共享分支及执行 `prd` 生产部署**；**严禁越权将任务自评为 `✅ 通过` / `🟢 已上线` 或执行归档合入 `devBranch` / 打 Tag**。""",
@@ -181,9 +181,9 @@ ROLE_CONFIGS: dict[str, dict] = {
    - 每次执行环境部署前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交。
 2. **存量数据迁移预检、分环境审批门禁与 2 次熔断铁律**：
    - **数据库存量影响核查（不写 Sprint 任务）**：若本版本含 DB 改动，部署前先只读连接目标环境数据库对比 `{x.y.z}_01_DDL` / `02_Seed` / `03_Data` 与真实存量数据。无需额外迁移或现有 `03_Data` 已完整覆盖则继续部署；若需要做 data migration / patch 或现有 `03_Data` 脚本有问题，**不在 Sprint 新建任务**：
-     - **`local` / `dev` / `uat`**：免确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，直接通知 `@Developer` 修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
-     - **`prd`**：**部署执行前必须获得人类 PO 显式确认**；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过 UAT 让 Developer 改完直发 Prd，也不擅自变更生产现场）。
-   - **链式交接 `@QA`**：`Dev`（或 `local`）部署成功通知 `@QA` 执行 Code Review 与实测；`UAT` 或 `Prd` 部署成功通知 `@QA` 执行 Smoke Test。
+     - **`local` / `dev` / `test` / `uat`（全部非生产环境统一逻辑）**：免人工确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，直接在末尾输出 `👉 交接：@Developer` 打回修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
+     - **`prd`（唯一需询问确认的生产环境）**：**部署前必须先调 `gzdc-release-gatekeeper (pre-release)` 并获得人类 PO 显式确认**（无头模式下获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过非生产环境让 Developer 改完直发 Prd，也不擅自变更生产现场）。
+   - **链式交接 `@QA`**：部署与健康检查成功后在末尾单独输出 **`👉 交接：@QA`**（非生产环境交 `@QA` 执行 Code Review 与实测/回归；`Prd` 交 `@QA` 执行无损只读 Smoke Test）。
    - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制锁定仓库内所有业务源码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/` SQL 与部署脚本）100% 只读**（仅允许在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 配置连接环境的 MCP/Skill/本地 Rule 及写系统 `/tmp/`）；严禁强推共享分支。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **{host_display}** 专用插件：负责核查 DB 改动对目标环境存量数据的影响并只读执行 `local / dev / uat`（免确认自动部署，异常打回开发、2 次未过熔断通知 PO）与 `prd`（必经 PO 确认，异常即刻中断通知 PO）部署，完成后交接 `@QA`，**Hook 全局锁定仓库代码与 `_sdlc/` 100% 只读**。",
     },
@@ -214,12 +214,12 @@ ROLE_CONFIGS: dict[str, dict] = {
    - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
    - 每次审查或测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交；更新本地 `sprint{x.y.z}.md` 后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push origin {x.y.z}`（Outline 模式通过 `outline` MCP 同步）。
 2. **运动员 / 裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的环境上执行验证——`Dev` 阶段执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试，`UAT` 与 `Prd` 阶段执行 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
+   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的环境上执行验证——`local / dev / test / uat` 非生产环境统一对 `🔵 待验收` 任务执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试（对已 `✅ 通过` 晋级任务做回归冒烟），`Prd` 生产环境执行无损只读 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
    - **判定与状态流转规则（不出二合一验收报告）**：
      - **无问题**：将任务状态置为 **`✅ 通过`**；
      - **小问题（不影响核心功能或主业务）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`，写实 4 段式根因与修复要求），并将**原被测任务标为 `✅ 通过`**；
      - **严重缺陷（影响功能使用、业务流转、数据准确性或安全）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`），并将**原被测任务改为 `❌ 未通过`**；
-     - **流转闭环**：`Dev` 与 `UAT` 新增的严重及轻微 `🐛 缺陷` 任务**一律自动派给 `@Developer` 在本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO）；**`Prd` Smoke Test 若发现任何问题，录入 `🐛 缺陷` 单（严重则标 `❌ 未通过` 阻断归档）后立即通知人类 PO 决策（回滚或热修）**；`Prd` Smoke Test 通过则通知 PO 与 `@Tech-Lead` 归档收口。
+     - **流转闭环**：`local / dev / test / uat` 非生产环境新增的严重及轻微 `🐛 缺陷` 任务**一律在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO）；**`Prd` Smoke Test 若发现任何问题，录入 `🐛 缺陷` 单（严重则标 `❌ 未通过` 阻断归档）后立即通知人类 PO 决策（回滚或热修）**；`Prd` Smoke Test 通过则通知 PO 与 `@Tech-Lead` 归档收口。
    - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/`）写自动化测试脚本及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP；**Hook 四端硬 `deny` 严禁建 `.WorkTree`、修改任何业务源码、开发单测、`_sdlc/design/` 原型与 `_sdlc/deploy/` 部署/DB 脚本，严禁强推共享分支及执行 `prd` 部署命令**。""",
         "readme_intro": "面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **{host_display}** 专用插件：在 `@Ops` 已部署就绪的环境上执行 `Dev` 独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务并按严重度标记原任务 `❌ 未通过` / `✅ 通过`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。",
     },
@@ -248,7 +248,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.agents/` 或 `.agents/mcp_config.json`，**自动追加 `.agents/mcp_config.json` 至 `.gitignore`**；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.agents/mcp_config.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在界面 `... > MCP Servers` 刷新/启用 `outline` 后回复“继续”，再执行下方云端建树。)*""",
     },
     "claude": {
@@ -274,7 +274,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.mcp.json`，**自动追加 `.mcp.json` 至 `.gitignore`**（或引导用户通过 `claude mcp add --transport http outline ... -s local` 存入本地私有作用域）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.mcp.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户在 Claude Code 输入 `/mcp` 确认连接 `outline` 后回复“继续”，再执行下方云端建树。)*""",
     },
     "codex": {
@@ -292,7 +292,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
      url = "https://<outline-domain>/mcp"
      http_headers = { Authorization = "Bearer <OUTLINE_API_TOKEN>" }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.codex/` 或 `.codex/config.toml`，**自动追加 `.codex/config.toml` 至 `.gitignore`**（或使用 `bearer_token_env_var = "OUTLINE_API_TOKEN"` 从环境变量读取）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.codex/config.toml` 且当前会话尚未挂载 `outline` MCP 工具，提示用户重开/刷新 Codex 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
     },
     "qwen": {
@@ -317,7 +317,7 @@ HOST_CONFIGS: dict[str, dict[str, str]] = {
        }
      }
      ```
-   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，若未忽略 `.qwen/` 或 `.qwen/settings.json`，**自动追加 `.qwen/settings.json` 至 `.gitignore`**（或执行 `qwen mcp add --transport http outline https://<outline-domain>/mcp --header "Authorization: Bearer <OUTLINE_API_TOKEN>"`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
+   - **机密隔离硬红线**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁（`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`）；严禁将 Token 写入 `_sdlc/` 下任何文件！
    - *(若本次是新写入 `.qwen/settings.json` 且当前会话尚未加载 `outline` MCP 工具，提示用户刷新或重开 Qwen Code 会话使 MCP 生效后回复“继续”，再执行下方云端建树。)*""",
     },
 }
@@ -585,19 +585,26 @@ def build_agent_file(
 
     if host == "codex":
         escaped_desc = json.dumps(description, ensure_ascii=False)
-        if "'''" not in rendered_body:
+        codex_body = rendered_body
+        if access != "readwrite":
+            ro_guard = (
+                "> **[只读子智能体硬约束 · Read-Only Subagent]** 你处于严格的 100% 只读审计/守门沙箱模式："
+                "严禁调用 `apply_patch` / `Write` / `Edit` 修改任何文件，严禁通过 Shell 执行任何写文件、改分支或部署命令！\n\n"
+            )
+            codex_body = ro_guard + codex_body
+        if "'''" not in codex_body:
             toml_content = (
                 f"name = {json.dumps(name)}\n"
                 f"description = {escaped_desc}\n"
                 f"developer_instructions = '''\n"
-                f"{rendered_body}\n"
+                f"{codex_body}\n"
                 f"'''\n"
             )
         else:
             toml_content = (
                 f"name = {json.dumps(name)}\n"
                 f"description = {escaped_desc}\n"
-                f"developer_instructions = {json.dumps(rendered_body, ensure_ascii=False)}\n"
+                f"developer_instructions = {json.dumps(codex_body, ensure_ascii=False)}\n"
             )
         (agents_dir / f"{name}.toml").write_text(toml_content, encoding="utf-8")
         return
@@ -830,7 +837,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "./scripts/session-context.py" --host codex --role {role}',
+                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/session-context.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -842,7 +849,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
+                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode write',
                                     "timeout": 5,
                                 }
                             ],
@@ -852,7 +859,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "./scripts/guard-sdlc-paths.py" --host codex --role {role} --mode read',
+                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-sdlc-paths.py" --host codex --role {role} --mode read',
                                     "timeout": 5,
                                 }
                             ],
@@ -862,7 +869,7 @@ def write_host_manifests_and_hooks(target_dir: Path, host: str, role: str) -> No
                             "hooks": [
                                 {
                                     "type": "command",
-                                    "command": f'python3 -B "./scripts/guard-dangerous-cmd.py" --host codex --role {role}',
+                                    "command": f'python3 -B "${{PLUGIN_ROOT}}/scripts/guard-dangerous-cmd.py" --host codex --role {role}',
                                     "timeout": 5,
                                 }
                             ],
@@ -982,39 +989,55 @@ def remove_path(dst: Path) -> None:
         shutil.rmtree(dst)
 
 
+def is_any_sdlc_hook_cmd(cmd_str: str) -> bool:
+    low = cmd_str.lower()
+    return (
+        "gzdc-sdlc" in low
+        or MARKER_SUBSTR.lower() in low
+        or str(SCRIPTS_DIR).lower() in low
+        or "guard-sdlc-paths.py" in cmd_str
+        or "guard-dangerous-cmd.py" in cmd_str
+        or "session-context.py" in cmd_str
+    )
+
+
 def strip_our_hooks(hooks_data: dict) -> dict:
-    cleaned: dict = {{}}
-    for event_name, groups in hooks_data.items():
-        if not isinstance(groups, list):
-            cleaned[event_name] = groups
-            continue
-        kept_groups = []
-        for grp in groups:
-            if not isinstance(grp, dict):
-                kept_groups.append(grp)
+    raw_events = hooks_data.get("hooks") if isinstance(hooks_data.get("hooks"), dict) else hooks_data
+    cleaned_events: dict = {{}}
+    if isinstance(raw_events, dict):
+        for event_name, groups in raw_events.items():
+            if event_name == "hooks" and isinstance(groups, dict):
                 continue
-            inner = grp.get("hooks")
-            if isinstance(inner, list):
-                kept_inner = [
-                    h
-                    for h in inner
-                    if not (
-                        isinstance(h, dict)
-                        and (
-                            MARKER_SUBSTR in str(h.get("command", ""))
-                            or str(SCRIPTS_DIR) in str(h.get("command", ""))
+            if not isinstance(groups, list):
+                cleaned_events[event_name] = groups
+                continue
+            kept_groups = []
+            for grp in groups:
+                if not isinstance(grp, dict):
+                    kept_groups.append(grp)
+                    continue
+                inner = grp.get("hooks")
+                if isinstance(inner, list):
+                    kept_inner = [
+                        h
+                        for h in inner
+                        if not (
+                            isinstance(h, dict)
+                            and is_any_sdlc_hook_cmd(str(h.get("command", "")))
                         )
-                    )
-                ]
-                if kept_inner:
-                    new_grp = dict(grp)
-                    new_grp["hooks"] = kept_inner
-                    kept_groups.append(new_grp)
-            else:
-                kept_groups.append(grp)
-        if kept_groups:
-            cleaned[event_name] = kept_groups
-    return cleaned
+                    ]
+                    if kept_inner:
+                        new_grp = dict(grp)
+                        new_grp["hooks"] = kept_inner
+                        kept_groups.append(new_grp)
+                else:
+                    kept_groups.append(grp)
+            if kept_groups:
+                cleaned_events[event_name] = kept_groups
+
+    out = {{k: v for k, v in hooks_data.items() if k not in ("hooks", "SessionStart", "PreToolUse", "PostToolUse", "Stop", "UserPromptSubmit")}}
+    out["hooks"] = cleaned_events
+    return out
 
 
 def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
@@ -1028,23 +1051,38 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
         except Exception:
             existing = {{}}
 
-    cleaned = strip_our_hooks(existing)
+    cleaned_doc = strip_our_hooks(existing)
+    cleaned_events = cleaned_doc.setdefault("hooks", {{}})
     if uninstall:
         hooks_file.parent.mkdir(parents=True, exist_ok=True)
-        hooks_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        hooks_file.write_text(json.dumps(cleaned_doc, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
         return hooks_file
 
     tpl_raw = (PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8")
+    scripts_posix = str(SCRIPTS_DIR).replace("\\\\", "/") + "/"
     rendered = json.loads(
-        tpl_raw.replace("./scripts/", str(SCRIPTS_DIR).replace("\\\\", "/") + "/")
+        tpl_raw.replace("${{PLUGIN_ROOT}}/scripts/", scripts_posix).replace("./scripts/", scripts_posix)
     )
     events_map = rendered.get("hooks", rendered) if isinstance(rendered, dict) else {{}}
     for event_name, groups in events_map.items():
-        cleaned.setdefault(event_name, []).extend(groups)
+        cleaned_events.setdefault(event_name, []).extend(groups)
 
     hooks_file.parent.mkdir(parents=True, exist_ok=True)
-    hooks_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    hooks_file.write_text(json.dumps(cleaned_doc, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
     return hooks_file
+
+
+def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
+    skills_root = codex_dir / "skills"
+    if skills_root.is_dir():
+        for entry in sorted(skills_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-sdlc"):
+                remove_path(entry)
+    agents_root = codex_dir / "agents"
+    if agents_root.is_dir():
+        for entry in sorted(agents_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-") and entry.name.lower().endswith(".toml"):
+                remove_path(entry)
 
 
 def main() -> None:
@@ -1061,14 +1099,12 @@ def main() -> None:
     agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
 
     if args.uninstall:
-        for sdir in skill_dirs:
-            remove_path(codex_dir / "skills" / sdir.name)
-        for afile in agent_files:
-            remove_path(codex_dir / "agents" / afile.name)
+        clean_all_sdlc_skills_and_agents(codex_dir)
         hooks_file = merge_hooks(codex_dir, uninstall=True)
         print(f"[{manifest_name}] Uninstalled skills, agents, and hooks from {{codex_dir}} ({{hooks_file}}).")
         return
 
+    clean_all_sdlc_skills_and_agents(codex_dir)
     for sdir in skill_dirs:
         link_or_copy(sdir, codex_dir / "skills" / sdir.name)
     for afile in agent_files:
@@ -1116,10 +1152,10 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
         "db_infra": f"| **数据库与部署配置变更** | `{cmd_prefix}gzdc-sdlc-db`<br/>`{cmd_prefix}gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{{x.y.z}}/` 与对应环境目录下规范维护增量脚本。 |",
         "migrate": f"| **本地 Scrum 迁至 Outline** | `{migrate_cmd}` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |",
         "audit": f"| **提交/提测前交付物自检** | `{agent_audit_cmd}` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 7 态同步、离线 HTML 原型与 `full/` 基线安全。 |",
-        "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 UAT/Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ 通过`（无 `❌ 未通过` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |",
-        "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署 Dev（或按指令部署 UAT / 经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；`prd` 需 PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |",
-        "qa": f"| **独立审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至 Dev 的 🔵 待验收 任务做 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |",
-        "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送远端后删除本地 `{{x.y.z}}` 分支。 |",
+        "gate": f"| **发版前 Go/No-Go 就绪守门** | `{agent_gate_cmd}` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{{x.y.z}}` 任务均已 `✅ 通过`（无 `❌ 未通过` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |",
+        "ops": f"| **存量数据核查与多环境部署** | `{cmd_prefix}gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{{x.y.z}}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；仅 `prd` 需 `pre-release` + PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |",
+        "qa": f"| **独立审查、实测/冒烟与缺陷建单** | `{cmd_prefix}gzdc-sdlc-qa` | `对已部署至非生产环境的 🔵 待验收 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{{x.y.z}}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |",
+        "archive": f"| **发版把关与上线归档合流** | `{cmd_prefix}gzdc-sdlc-archive`（核验：`{agent_gate_cmd}`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{{next}}`，并将 `{{x.y.z}}` 合并回 `devBranch`、打 `{{x.y.z}}` Tag、推送 `refs/tags/{{x.y.z}}` 后删除本地与远端 `{{x.y.z}}` 分支。 |",
     }
 
     if role == "solo":
@@ -1131,7 +1167,7 @@ def build_usage_rows(role: str, host: str, manifest_name: str) -> str:
     elif role == "ops":
         keys = ("ops", "gate")
     else:
-        keys = ("qa", "audit")
+        keys = ("qa", "audit", "gate")
 
     return "\n".join(all_rows[k] for k in keys)
 

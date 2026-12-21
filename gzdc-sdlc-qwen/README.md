@@ -1,4 +1,4 @@
-# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.3.1)
+# GZDC SDLC — Qwen Code 版 (`gzdc-sdlc-qwen` · `gzdc-sdlc-qwen` v2.3.2)
 
 面向 **Qwen Code** 的单人全栈（`solo`）极简研发全生命周期治理（SDLC）插件，统一 **产品原型、迭代管理、部署管理** 三大标准。
 
@@ -57,9 +57,9 @@
 | **数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加退款状态字段，并更新本地/测试 docker-compose` | 严格保护 `full/` 生产基线，在 `delta/{x.y.z}/` 与对应环境目录下规范维护增量脚本。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
 | **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 7 态同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **存量数据核查与多环境部署** | `/gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署 Dev（或按指令部署 UAT / 经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；`prd` 需 PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |
-| **独立审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa` | `对已部署至 Dev 的 🔵 待验收 任务做 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |
-| **发版把关与上线归档合流** | `/gzdc-sdlc-archive`（核验：`@gzdc-release-gatekeeper`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删除本地 `{x.y.z}` 分支。 |
+| **存量数据核查与多环境部署** | `/gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；仅 `prd` 需 `pre-release` + PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |
+| **独立审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa` | `对已部署至非生产环境的 🔵 待验收 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |
+| **发版把关与上线归档合流** | `/gzdc-sdlc-archive`（核验：`@gzdc-release-gatekeeper`） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送 `refs/tags/{x.y.z}` 后删除本地与远端 `{x.y.z}` 分支。 |
 
 ---
 

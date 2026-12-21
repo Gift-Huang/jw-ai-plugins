@@ -29,9 +29,11 @@ disallowedTools:
 
 ---
 
-## 模式 1：`pre-release`（发版前 Go / No-Go 核验）
+## 模式 1：`pre-release`（生产 `prd` 发版前 Go / No-Go 核验）
+> *(注：`local / dev / test / uat` 非生产环境支持免确认自动部署 `🔵 待验收` 任务以供 `@QA` 实测验收，不卡 `pre-release`；本模式专用于部署 **`prd` 生产环境** 前的最终就绪把关。)*
+
 逐项检查：
-1. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP `fetch` 读取 `_sdlc/scrum/_ref.md` 指向的远端页面）中本版本计划上线的任务（含 `@QA` 在验收期新增的 `🐛 缺陷` 任务）状态均已为 **`✅ 通过`**，且**不存在任何 `❌ 未通过` 阻断任务**（若仍处于 `🔵 待验收`，须先经 `@Ops` 部署并由 `@QA` 完成验收；若有经 PO 批准延期的未完成任务，须确认已移出或明确标注在归档前迁往下一版本）。
+1. **迭代任务就绪**：活跃 `sprint{x.y.z}`（本地 `_sdlc/scrum/sprint{x.y.z}.md` 或通过 `outline` MCP `fetch` 读取 `_sdlc/scrum/_ref.md` 指向的远端页面）中本版本计划上线的任务（含 `@QA` 在验收期新增的 `🐛 缺陷` 任务）状态均已为 **`✅ 通过`**，且**不存在任何 `❌ 未通过` 阻断任务**（若仍处于 `🔵 待验收`，须先在非生产环境由 `@Ops` 部署并由 `@QA` 完成验收；若有经 PO 批准延期的未完成任务，须确认已移出或明确标注在归档前迁往下一版本）。
 2. **环境 Infra 就绪**：目标环境在 `_sdlc/deploy/infra/<env>/`（或 `_ref.md` 原路径）下的部署配置与 `dockerfiles/` 齐备。
 3. **DB 与双轨 Infra 增量就绪**：
    - 未提前修改任何内外部 `full/` 基线；
@@ -58,6 +60,6 @@ disallowedTools:
 4. **Git 合流、Tag、推送与分支清理验证** *(仅当 `manifest.json` 中 `git.enabled: true` 时核验；`git.enabled: false` 自动豁免)*：
    - 核验版本号分支 `{x.y.z}` 已合并入本地开发基准分支 `<devBranch>`，且存在纯数字版本 Tag `{x.y.z}`（`git tag -l {x.y.z}`）；
    - 若仓库配置了 remote，核验本地 `<devBranch>`（及 `{x.y.z}` Tag）已成功推送至远端对应开发分支；
-   - 核验本机本地版本号分支 `{x.y.z}` 已删除清理，且本机 `git worktree list` 中无残留未清理的 Task worktree（注：多角色跨机器部署时，`.WorkTree` 仅在 `@Developer` 机器本机创建并在提测前合并清理，`@Tech-Lead` 机器上仅核验本机状态与已合入 `<devBranch>` 的完整提交）。
+   - 核验本机本地版本号分支 `{x.y.z}`（及已配置 remote 时远端临时分支 `refs/heads/{x.y.z}`）已删除清理，且本机 `git worktree list` 中无残留未清理的 Task worktree（注：多角色跨机器部署时，`.WorkTree` 仅在 `@Developer` 机器本机创建并在提测前合并清理，`@Tech-Lead` 机器上仅核验本机状态与已合入 `<devBranch>` 的完整提交）。
 
 输出总判定：**`ARCHIVE PASS`** 或 **`INCOMPLETE`** + 逐项缺失清单。

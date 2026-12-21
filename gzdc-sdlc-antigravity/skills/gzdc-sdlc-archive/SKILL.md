@@ -69,18 +69,20 @@ description: >-
      ```bash
      git tag -a {x.y.z} -m "Release {x.y.z}"
      ```
-  4. **推送本地开发分支（及 Tag）到远端对应开发分支**：
+  4. **推送本地开发分支与全限定 Tag 到远端（防同名 branch/tag 引用歧义）**：
      - 检查 `git remote`（默认 `origin`）：
        - **已配置远端（如 `origin`）**：
          ```bash
          git push origin <devBranch>:<devBranch>
-         git push origin {x.y.z}
+         git push origin refs/tags/{x.y.z}:refs/tags/{x.y.z}
          ```
-         **远端推送异常红线**：若推送失败（网络/权限/冲突），**严禁删除本地 `{x.y.z}` 分支**，必须先报告错误并待推送成功后才可进入下一步。
+         **远端推送异常红线**：（注意：必须使用全限定 `refs/tags/{x.y.z}:refs/tags/{x.y.z}`，严禁跑裸 `git push origin {x.y.z}` 导致与尚未删除的本地同名 `{x.y.z}` 分支发生 `matches more than one` 歧义报错！）若推送失败（网络/权限/冲突），**严禁删除本地 `{x.y.z}` 分支**，必须先报告错误并待推送成功后才可进入下一步。
        - **未配置任何 `remote`**：自动跳过远端推送步骤（无需停下反问），直接进入下一步完成本地 `{x.y.z}` 分支清理，并在归档报告中注明“当前仓库未配置 Git remote，已完成本地合并与打 Tag”。
-  5. **上述合并、打 Tag 与推送全部成功后，删除本地版本号分支 `{x.y.z}`**：
+  5. **上述合并、打 Tag 与推送全部成功后，删除本地与远端临时版本号分支 `{x.y.z}`**：
      ```bash
      git branch -d {x.y.z}
+     # 若已配置远端 origin 且远端存在 refs/heads/{x.y.z} 分支，同步清理远端临时版本分支（远端仅保留 <devBranch> 与正式 {x.y.z} Tag）：
+     git push origin --delete refs/heads/{x.y.z} || true
      ```
      *(严格使用安全删除 `-d`，严禁在未合流或推送失败时使用 `-D` 强删。)*
 

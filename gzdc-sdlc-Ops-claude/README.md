@@ -1,4 +1,4 @@
-# GZDC SDLC (Ops) — Claude Code 版 (`gzdc-sdlc-Ops-claude` · `gzdc-sdlc-ops-claude` v2.3.1)
+# GZDC SDLC (Ops) — Claude Code 版 (`gzdc-sdlc-Ops-claude` · `gzdc-sdlc-ops-claude` v2.3.2)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Ops`（多环境部署执行员 + 数据库存量影响核查员）** 角色的 **Claude Code** 专用插件：负责核查 DB 改动对目标环境存量数据的影响并只读执行 `local / dev / uat`（免确认自动部署，异常打回开发、2 次未过熔断通知 PO）与 `prd`（必经 PO 确认，异常即刻中断通知 PO）部署，完成后交接 `@QA`，**Hook 全局锁定仓库代码与 `_sdlc/` 100% 只读**。
 
@@ -13,9 +13,9 @@
    - 每次执行环境部署前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交。
 2. **存量数据迁移预检、分环境审批门禁与 2 次熔断铁律**：
    - **数据库存量影响核查（不写 Sprint 任务）**：若本版本含 DB 改动，部署前先只读连接目标环境数据库对比 `{x.y.z}_01_DDL` / `02_Seed` / `03_Data` 与真实存量数据。无需额外迁移或现有 `03_Data` 已完整覆盖则继续部署；若需要做 data migration / patch 或现有 `03_Data` 脚本有问题，**不在 Sprint 新建任务**：
-     - **`local` / `dev` / `uat`**：免确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，直接通知 `@Developer` 修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
-     - **`prd`**：**部署执行前必须获得人类 PO 显式确认**；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过 UAT 让 Developer 改完直发 Prd，也不擅自变更生产现场）。
-   - **链式交接 `@QA`**：`Dev`（或 `local`）部署成功通知 `@QA` 执行 Code Review 与实测；`UAT` 或 `Prd` 部署成功通知 `@QA` 执行 Smoke Test。
+     - **`local` / `dev` / `test` / `uat`（全部非生产环境统一逻辑）**：免人工确认自动部署；若发现需补/修 `03_Data` 或执行部署脚本报错，直接在末尾输出 `👉 交接：@Developer` 打回修复后重部署——**若 `@Developer` 连续修改 2 次后仍未通过，立即中断部署并通知人类 PO**；
+     - **`prd`（唯一需询问确认的生产环境）**：**部署前必须先调 `gzdc-release-gatekeeper (pre-release)` 并获得人类 PO 显式确认**（无头模式下获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除）；若 `prd` 部署前发现生产存量数据仍需补 `03_Data` 迁移，或 `prd` 部署过程报错，**立即中断 `prd` 部署并通知人类 PO 决策怎样处理**（绝不跳过非生产环境让 Developer 改完直发 Prd，也不擅自变更生产现场）。
+   - **链式交接 `@QA`**：部署与健康检查成功后在末尾单独输出 **`👉 交接：@QA`**（非生产环境交 `@QA` 执行 Code Review 与实测/回归；`Prd` 交 `@QA` 执行无损只读 Smoke Test）。
    - **硬门禁禁止**：**严禁创建 `.WorkTree` 或执行归档合并，Hook 四端硬 `deny` 强制锁定仓库内所有业务源码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/` SQL 与部署脚本）100% 只读**（仅允许在本机 Workspace CLI 隐藏目录 `.agents/`、`.codex/`、`.qwen/`、`.claude/`、`.mcp.json` 配置连接环境的 MCP/Skill/本地 Rule 及写系统 `/tmp/`）；严禁强推共享分支。
 
 ---
@@ -58,8 +58,8 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **存量数据核查与多环境部署** | `/gzdc-sdlc-ops-claude:gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署 Dev（或按指令部署 UAT / 经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；`prd` 需 PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |
-| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 UAT/Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ 通过`（无 `❌ 未通过` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |
+| **存量数据核查与多环境部署** | `/gzdc-sdlc-ops-claude:gzdc-sdlc-ops` | `拉取当前版本分支，核查 DB 存量数据影响并自动部署非生产环境（或经 PO 确认部署 Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（`local/dev/test/uat` 免询问自动部署，需补 `03_Data` 或报错打回开发、2 次未过熔断通知 PO；仅 `prd` 需 `pre-release` + PO 确认，异常即刻通知 PO），部署完成后交接 `@QA`。 |
+| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ 通过`（无 `❌ 未通过` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |
 
 ---
 

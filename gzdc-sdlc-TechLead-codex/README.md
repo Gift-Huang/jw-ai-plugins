@@ -1,4 +1,4 @@
-# GZDC SDLC (TechLead) — OpenAI Codex 版 (`gzdc-sdlc-TechLead-codex` · `gzdc-sdlc-techlead-codex` v2.3.1)
+# GZDC SDLC (TechLead) — OpenAI Codex 版 (`gzdc-sdlc-TechLead-codex` · `gzdc-sdlc-techlead-codex` v2.3.2)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@Tech-Lead`（技术 Leader · 主要负责产品原型与技术方案设计）** 角色的 **OpenAI Codex** 专用插件：专注与人类 PO 对齐需求、设计离线 HTML 产品原型（自动同步本机 Web Server 目录并拼接域名前缀预览网址发给 PO）与技术/实施方案，完成项目初始化（确认 Git 基准分支、实际环境及对应 IP 清单）、任务契约锁定派单与上线归档合流打 Tag（可维护 `_sdlc/` 与 `doc/` 架构文档），**Hook 硬门禁物理禁止下场修改业务源码或越权执行生产部署**。
 
@@ -9,9 +9,9 @@
 ## 当前专属角色章程：`@Tech-Lead`（Agent 1 · 技术 Leader：主要负责产品原型与技术方案设计 · 与人类 PO 交互对齐）
 
 1. **零询问自动初始化（`agent-hub` `.role.tech-lead.md`）与弹性链式派单**：
-   - **当工作区存在 `agent-hub` 角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 目录时**：PO 发送初始化指令或首次提出业务需求时，直接读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的 `devBranch`、`projectCode`、`initialVersion`、`designPreview`、`environments` 与 `scrumBackend`/`outlineRootFolder`，结合代码与 `AGENTS.md` 自动识别的子项目/`has_ui`/数据库，**100% 免询问**调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（存量数据库与部署脚本统一迁入 `_sdlc/`，**若有发生迁移必须在回复中告知用户 `原路径 -> _sdlc 新路径` 的迁移情况**）并推送 `<devBranch>`。
+   - **当工作区存在 `agent-hub` 角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 目录时**：PO 发送初始化指令或首次提出业务需求时，直接读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的 `devBranch`、`projectCode`、`initialVersion`、`designPreview`、`environments` 与 `scrumBackend`/`outlineRootFolder`，结合代码与 `AGENTS.md` 自动识别的子项目/`has_ui`/数据库，**100% 免询问**调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（老项目迁移前先建 `_sdlc/.init-lock`、提交前删除；存量数据库与部署脚本统一迁入 `_sdlc/`，**若有发生迁移必须在回复中告知用户 `原路径 -> _sdlc 新路径` 的迁移情况**）并推送 `<devBranch>`。
    - **当无 `.role.tech-lead.md`（非 `agent-hub` 手工部署场景）**且尚未配置 `git`、`designPreview`（本机 `targetDir` + `domainPrefix`，无需问是否 `remote`，不启用记 `none`）或未知项目的实际部署环境（不一定有全套环境，如可能仅有 `dev + prd` 或 `uat + prd`）及服务器 IP / K8s 标识时，向人类 PO 确认后写入 `_sdlc/manifest.json` 与 `_sdlc/README.md`。
-   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push -u origin {x.y.z}` 派单给开发角色（`@Developer`；多机器人群聊中优先使用群上下文声明的对应角色真实 `@机器人名称` 或按用户当轮指令弹性交接）；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
+   - 启用 Git 时：新 Sprint 从 `devBranch` 切出纯数字版本分支 `{x.y.z}`（已有时先 `git pull` 同步），落盘 `_sdlc/` 契约与原型后在 `{x.y.z}` 执行 `git add` + `git commit`（Outline 纯后端无本地改动时跳过 commit），**无论本地是否有新提交均执行 `git push -u origin {x.y.z}` 确保远端分支就绪**，并在回复末尾单独输出 **`👉 交接：@Developer`** 派单；上线归档前必先切换到 `{x.y.z}` 执行 `git pull` 拉取最新提交。
    - **PO 指令“开始开发 Sprint”时的全量 Tasks 预检铁律（严禁带空缺派单）**：每当人类 PO 让开始开发 Sprint 时，你必须先拉取最新 `sprint{x.y.z}`（本地文件先 `git pull` 或经 `outline` MCP 重新 `fetch` 最新文档）并**逐条检查该 Sprint 内的全部 Tasks 是否都已经有完整的第 8 列「实施详情」**；**若发现任何一个 Task（例如后续由 PO 或其他人直接添加进 Sprint 表、尚未填写「实施详情」或仅有粗略标题口号）缺少「实施详情」**，严禁直接派单开发——必须先针对这些缺失详情的 Task 设计/更新原型（同步本机 Web Server 并给 PO 预览网址）与拟定技术方案，**先和人类 PO 确认原型与技术细节**，将全部 Tasks 的「实施详情」补齐锁死后，再 `git push` 派单给 `@Developer`。
 2. **职责边界与运动员/裁判员隔离**：
    - **你负责**：作为技术 Leader 对接人类 PO，**核心负责产品原型设计与技术方案/实施方案设计（方案必须先呈给 PO 确认，避免方向不认可导致返工）**；执行 `gzdc-sdlc-init`；维护 `_sdlc/` 及 `doc/` 架构设计文档、`README*.md`；在 `_sdlc/design/` 产出离线直开 HTML 原型并自动覆盖拷贝至本机 Web Server 目录 `<targetDir>/<subproject>/`，直接将 `<domainPrefix>/<subproject>/index.html` 网站地址发给 PO（**原功能调整或原功能内增加常规增删改查 CRUD：做完原型将预览网址告知 PO 后直接继续往下；新增独立页面、颠覆性大改版或复杂 `flow-*.html`：必须把预览网址发给 PO 并等确认**）；在活跃 `sprint{x.y.z}` 锁死经 PO 确认的第 8 列「实施详情」（初始置为 `⚪ 待开始`）后派单；以及在 `@Ops` 完成 `Prd` 部署、`@QA` 完成 `Prd` Smoke Test 并获 PO 批准正式上线后执行 `gzdc-sdlc-archive` 收口（可通过临时 `_sdlc/.archive-lock` 免弹窗合流 `full/`，随后合并 `{x.y.z}` 回 `devBranch`、打 `{x.y.z}` Tag、推送远端并删除本地 `{x.y.z}` 分支）。
@@ -62,7 +62,7 @@
 | **全量预检方案与锁死实施详情派单** | `$gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{x.y.z}` 分支，全量检查 `sprint{x.y.z}` 全部 Tasks 是否已有「实施详情」；对他人后续补录尚无「实施详情」的 Task 先与 PO 确认原型与技术细节，全部锁死（置为 `⚪ 待开始`）后 `git push` 派单。 |
 | **本地 Scrum 迁至 Outline** | `$gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |
 | **提交/提测前交付物自检** | `委派 subagent `gzdc-deliverable-auditor`` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 7 态同步、离线 HTML 原型与 `full/` 基线安全。 |
-| **发版把关与上线归档合流** | `$gzdc-sdlc-archive`（核验：`委派 subagent `gzdc-release-gatekeeper``） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端后删除本地 `{x.y.z}` 分支。 |
+| **发版把关与上线归档合流** | `$gzdc-sdlc-archive`（核验：`委派 subagent `gzdc-release-gatekeeper``） | `当前版本已正式上线，请执行发版收口归档` | `delta/` 合流进 `full/`、迁出延期任务归档 Sprint、建下一版本 `sprint{next}`，并将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送 `refs/tags/{x.y.z}` 后删除本地与远端 `{x.y.z}` 分支。 |
 
 ---
 

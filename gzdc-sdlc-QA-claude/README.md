@@ -1,4 +1,4 @@
-# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.3.1)
+# GZDC SDLC (QA) — Claude Code 版 (`gzdc-sdlc-QA-claude` · `gzdc-sdlc-qa-claude` v2.3.2)
 
 面向 **1 Human PO + 4 Agents** 团队协作中 **`@QA`（Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester）** 角色的 **Claude Code** 专用插件：在 `@Ops` 已部署就绪的环境上执行 `Dev` 独立 `git diff` 审查与功能/安全实测以及 `UAT/Prd` Smoke Test，**不出冗余验收报告，发现问题直接在活跃 Sprint 新增 `🐛 缺陷` 任务并按严重度标记原任务 `❌ 未通过` / `✅ 通过`**，**Hook 全局锁定业务代码、开发单测与部署脚本只读**。
 
@@ -12,12 +12,12 @@
    - 若 `_sdlc/manifest.json` 尚未配置 `git` 字段，暂停并提醒 `@Tech-Lead` 初始化。
    - 每次审查或测试前，**必须先执行 `git fetch origin --prune --tags` → `git checkout <devBranch> && git pull origin <devBranch>` 获取最新真实版本号 `{x.y.z}`（并顺手 `git branch -d` 清理本机已合入 `<devBranch>` 的历史版本分支）→ 再切换到当前纯数字版本分支 `{x.y.z}` 执行 `git pull origin {x.y.z}`** 拉取最新提交；更新本地 `sprint{x.y.z}.md` 后在 `{x.y.z}` 执行 `git add` + `git commit` + `git push origin {x.y.z}`（Outline 模式通过 `outline` MCP 同步）。
 2. **运动员 / 裁判员物理隔离与「不出报告、缺陷直落 Sprint」闭环**：
-   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的环境上执行验证——`Dev` 阶段执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试，`UAT` 与 `Prd` 阶段执行 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
+   - **你负责**：调用 `gzdc-sdlc-qa`（配合只读 `gzdc-deliverable-auditor` 与 `gzdc-release-gatekeeper`）在 `@Ops` 已部署就绪的环境上执行验证——`local / dev / test / uat` 非生产环境统一对 `🔵 待验收` 任务执行独立 `git diff <devBranch>...{x.y.z}` 审查 + 全量功能/接口/安全测试（对已 `✅ 通过` 晋级任务做回归冒烟），`Prd` 生产环境执行无损只读 Smoke Test（**`Prd` 严格限制在无损只读/健康冒烟，严禁写入生产脏数据或攻击载荷**）。
    - **判定与状态流转规则（不出二合一验收报告）**：
      - **无问题**：将任务状态置为 **`✅ 通过`**；
      - **小问题（不影响核心功能或主业务）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`，写实 4 段式根因与修复要求），并将**原被测任务标为 `✅ 通过`**；
      - **严重缺陷（影响功能使用、业务流转、数据准确性或安全）**：在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（`⚪ 待开始`），并将**原被测任务改为 `❌ 未通过`**；
-     - **流转闭环**：`Dev` 与 `UAT` 新增的严重及轻微 `🐛 缺陷` 任务**一律自动派给 `@Developer` 在本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO）；**`Prd` Smoke Test 若发现任何问题，录入 `🐛 缺陷` 单（严重则标 `❌ 未通过` 阻断归档）后立即通知人类 PO 决策（回滚或热修）**；`Prd` Smoke Test 通过则通知 PO 与 `@Tech-Lead` 归档收口。
+     - **流转闭环**：`local / dev / test / uat` 非生产环境新增的严重及轻微 `🐛 缺陷` 任务**一律在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复**（连续 ≥ 2 轮未收敛或契约冲突升级 `@Tech-Lead` / PO）；**`Prd` Smoke Test 若发现任何问题，录入 `🐛 缺陷` 单（严重则标 `❌ 未通过` 阻断归档）后立即通知人类 PO 决策（回滚或热修）**；`Prd` Smoke Test 通过则通知 PO 与 `@Tech-Lead` 归档收口。
    - **允许写入与硬门禁禁止**：仅允许更新活跃 `sprint{x.y.z}`、在独立黑盒测试目录（`e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`cypress/`、`test-results/`、`.qa/`、`/tmp/`）写自动化测试脚本及在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP；**Hook 四端硬 `deny` 严禁建 `.WorkTree`、修改任何业务源码、开发单测、`_sdlc/design/` 原型与 `_sdlc/deploy/` 部署/DB 脚本，严禁强推共享分支及执行 `prd` 部署命令**。
 
 ---
@@ -60,8 +60,9 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **独立审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa-claude:gzdc-sdlc-qa` | `对已部署至 Dev 的 🔵 待验收 任务做 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |
+| **独立审查、实测/冒烟与缺陷建单** | `/gzdc-sdlc-qa-claude:gzdc-sdlc-qa` | `对已部署至非生产环境的 🔵 待验收 任务做 git diff 审查与实测（或对 Prd 做无损只读 Smoke Test）` | 不出冗余报告：无问题置 `✅ 通过`；发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并流转修复。 |
 | **提交/提测前交付物自检** | `@gzdc-deliverable-auditor` | `提交前帮我检查当前任务的 _sdlc 产出物是否已落实` | 只读核查双源版本与 Git 配置、冻结端隔离、Sprint 7 态同步、离线 HTML 原型与 `full/` 基线安全。 |
+| **发版前 Go/No-Go 就绪守门** | `@gzdc-release-gatekeeper` | `部署 Prd 前帮我检查当前版本是否满足 pre-release 条件` | 只读核查活跃 `sprint{x.y.z}` 任务均已 `✅ 通过`（无 `❌ 未通过` 阻断）、环境编排与 `delta/` 增量脚本完整无明文密钥。 |
 
 ---
 

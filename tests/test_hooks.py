@@ -305,11 +305,16 @@ class TestBuildAndManifests(unittest.TestCase):
             self.assertIn(manifest_name, by_name)
             self.assertEqual(by_name[manifest_name]["source"]["path"], f"./{dir_name}")
 
+            hjson = json.loads((tdir / "hooks.json").read_text(encoding="utf-8"))
+            self.assertIn("${PLUGIN_ROOT}/scripts/", json.dumps(hjson))
+
             toml_files = sorted((tdir / "agents").glob("*.toml"))
             self.assertEqual(len(toml_files), expected_agents)
             for tf in toml_files:
                 raw = tf.read_text(encoding="utf-8")
                 self.assertIn("developer_instructions =", raw)
+                if tf.name != "gzdc-project-onboarder.toml":
+                    self.assertIn("Read-Only Subagent", raw)
                 if tomllib is not None:
                     parsed = tomllib.loads(raw)
                     self.assertTrue(parsed["name"])
@@ -323,12 +328,14 @@ class TestBuildAndManifests(unittest.TestCase):
                 (codex_cfg / "hooks.json").write_text(
                     json.dumps(
                         {
-                            "SessionStart": [
-                                {
-                                    "matcher": "startup",
-                                    "hooks": [{"type": "command", "command": "echo custom"}],
-                                }
-                            ]
+                            "hooks": {
+                                "SessionStart": [
+                                    {
+                                        "matcher": "startup",
+                                        "hooks": [{"type": "command", "command": "echo custom"}],
+                                    }
+                                ]
+                            }
                         }
                     ),
                     encoding="utf-8",
@@ -343,8 +350,10 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), expected_skills)
                 self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), expected_agents)
                 merged_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
-                self.assertEqual(len(merged_hooks["SessionStart"]), 2)
-                self.assertIn("PreToolUse", merged_hooks)
+                self.assertIn("hooks", merged_hooks)
+                self.assertNotIn("SessionStart", merged_hooks)
+                self.assertEqual(len(merged_hooks["hooks"]["SessionStart"]), 2)
+                self.assertIn("PreToolUse", merged_hooks["hooks"])
 
                 subprocess.run(
                     [
@@ -362,8 +371,9 @@ class TestBuildAndManifests(unittest.TestCase):
                 self.assertEqual(len(list((codex_cfg / "skills").glob("gzdc-sdlc-*"))), 0)
                 self.assertEqual(len(list((codex_cfg / "agents").glob("gzdc-*.toml"))), 0)
                 after_hooks = json.loads((codex_cfg / "hooks.json").read_text(encoding="utf-8"))
-                self.assertEqual(len(after_hooks["SessionStart"]), 1)
-                self.assertNotIn("PreToolUse", after_hooks)
+                self.assertIn("hooks", after_hooks)
+                self.assertEqual(len(after_hooks["hooks"]["SessionStart"]), 1)
+                self.assertNotIn("PreToolUse", after_hooks["hooks"])
 
 
 class TestSessionContextHook(unittest.TestCase):
@@ -1649,6 +1659,236 @@ class TestGuardDangerousCmdHook(unittest.TestCase):
                     ["--host", "antigravity", "--role", "ops"],
                 )
                 self.assertEqual(res_test_env["decision"], "allow", f"test env infra cmd blocked: {cmd}")
+
+    def test_cross_repo_audit_remediations(self) -> None:
+        tl_agy = REPO_ROOT / "gzdc-sdlc-TechLead-antigravity"
+        dev_agy = REPO_ROOT / "gzdc-sdlc-Developer-antigravity"
+        dev_codex = REPO_ROOT / "gzdc-sdlc-Developer-codex"
+        ops_agy = REPO_ROOT / "gzdc-sdlc-Ops-antigravity"
+        ops_codex = REPO_ROOT / "gzdc-sdlc-Ops-codex"
+        qa_codex = REPO_ROOT / "gzdc-sdlc-QA-codex"
+
+        # 1. Codex role switch replaces prior role hooks/skills/agents without stacking
+        with tempfile.TemporaryDirectory() as tmp_sw:
+            proj_sw = Path(tmp_sw)
+            subprocess.run(
+                [sys.executable, "-B", str(REPO_ROOT / "gzdc-sdlc-TechLead-codex" / "install.py"), "--project", str(proj_sw)],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                [sys.executable, "-B", str(dev_codex / "install.py"), "--project", str(proj_sw)],
+                check=True,
+                capture_output=True,
+            )
+            self.assertEqual(len(list((proj_sw / ".codex" / "skills").glob("gzdc-sdlc-*"))), 3)
+            self.assertEqual(len(list((proj_sw / ".codex" / "agents").glob("gzdc-*.toml"))), 1)
+            hooks_txt = (proj_sw / ".codex" / "hooks.json").read_text(encoding="utf-8")
+            self.assertNotIn("--role tech-lead", hooks_txt)
+            self.assertIn("--role developer", hooks_txt)
+
+        # 2. TechLead .init-lock unlocks brownfield migration only BEFORE first commit of _sdlc/manifest.json
+        with tempfile.TemporaryDirectory() as tmp_bf:
+            bf_root = create_sdlc_repo(
+                Path(tmp_bf),
+                manifest={"currentVersion": "0.1.0", "activeSubprojects": ["app"]},
+            )
+            subprocess.run(["git", "init", "-b", "dev"], cwd=bf_root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=bf_root, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "T"], cwd=bf_root, check=True, capture_output=True)
+            (bf_root / "Makefile").write_text("deploy:\n\tdocker compose up\n", encoding="utf-8")
+            (bf_root / "_sdlc" / ".init-lock").write_text("init\n", encoding="utf-8")
+
+            res_init_edit = run_hook(
+                tl_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(bf_root), "toolCall": {"name": "edit_file", "args": {"Path": str(bf_root / "Makefile")}}},
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res_init_edit["decision"], "allow")
+
+            res_init_mv = run_hook(
+                tl_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(bf_root), "toolCall": {"name": "run_command", "args": {"CommandLine": "git mv Dockerfile _sdlc/deploy/infra/dockerfiles/app.Dockerfile && rm -f _sdlc/.init-lock"}}},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            self.assertEqual(res_init_mv["decision"], "allow")
+
+            # Once _sdlc/manifest.json is committed, .init-lock can NO LONGER unlock Makefile for TechLead
+            subprocess.run(["git", "add", "_sdlc/manifest.json"], cwd=bf_root, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "chore: init sdlc"], cwd=bf_root, check=True, capture_output=True)
+            res_post_commit_deny = run_hook(
+                tl_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(bf_root), "toolCall": {"name": "edit_file", "args": {"Path": str(bf_root / "Makefile")}}},
+                ["--host", "antigravity", "--role", "tech-lead", "--mode", "write"],
+            )
+            self.assertEqual(res_post_commit_deny["decision"], "deny")
+
+        # 3. Uninitialized agent-hub workspace: workspacePaths detects .role.tech-lead.md, and Developer/Ops/QA are blocked from premature writes
+        with tempfile.TemporaryDirectory() as tmp_hub_uninit:
+            hub_ws = Path(tmp_hub_uninit) / "proj"
+            hub_ws.mkdir()
+            (hub_ws / ".role.tech-lead.md").write_text("# TL\n", encoding="utf-8")
+            msg_ws_paths = run_hook(
+                tl_agy,
+                "session-context.py",
+                {"workspacePaths": [str(hub_ws)]},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("100% 免询问", msg_ws_paths)
+
+            (hub_ws / ".role.tech-lead.md").unlink()
+            (hub_ws / ".role.developer.md").write_text("# Dev\n", encoding="utf-8")
+            msg_dev_uninit = run_hook(
+                dev_agy,
+                "session-context.py",
+                {"workspacePaths": [str(hub_ws)]},
+                ["--host", "antigravity", "--role", "developer"],
+            )["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("👉 交接：@Tech-Lead", msg_dev_uninit)
+
+            res_dev_jump = run_hook(
+                dev_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(hub_ws), "toolCall": {"name": "write_file", "args": {"Path": str(hub_ws / "main.py")}}},
+                ["--host", "antigravity", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_dev_jump["decision"], "deny")
+
+        # 4. Antigravity PascalCase AbsolutePath/File, Codex Write-with-patch, Grep regex vs path, Tilde ~/..., Ephemeral rm, Multi-level QA paths, and .prd-deploy-lock
+        with tempfile.TemporaryDirectory() as tmp_gates:
+            groot = create_sdlc_repo(
+                Path(tmp_gates),
+                manifest={
+                    "currentVersion": "1.0.0",
+                    "activeSubprojects": ["apps/web", "packages/api"],
+                    "frozenPaths": ["legacy-app/"],
+                    "environments": {"uat": "10.0.0.11", "prd": "10.0.0.99"},
+                },
+            )
+
+            # Antigravity AbsolutePath & File read guard on frozenPaths
+            for key_name in ("AbsolutePath", "File"):
+                res_ro = run_hook(
+                    dev_agy,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(groot), "toolCall": {"name": "view_file", "args": {key_name: str(groot / "legacy-app" / "old.ts")}}},
+                    ["--host", "antigravity", "--role", "developer", "--mode", "read"],
+                )
+                self.assertEqual(res_ro["decision"], "deny")
+
+            # Codex tool_name=Write carrying apply_patch text
+            patch_manifest = "*** Begin Patch\n*** Update File: _sdlc/manifest.json\n@@\n+bad\n*** End Patch\n"
+            res_codex_write_patch = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(groot), "tool_name": "Write", "tool_input": {"input": patch_manifest}},
+                ["--host", "codex", "--role", "developer", "--mode", "write"],
+            )
+            self.assertEqual(res_codex_write_patch["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Grep with regex starting with frozen dir name inside active path -> ALLOWED
+            res_grep_ok = run_hook(
+                dev_codex,
+                "guard-sdlc-paths.py",
+                {"cwd": str(groot), "tool_name": "Grep", "tool_input": {"pattern": "legacy-app/v1", "path": "packages/api"}},
+                ["--host", "codex", "--role", "developer", "--mode", "read"],
+            )
+            self.assertEqual(res_grep_ok, {})
+
+            # Tilde ~/... prototype copy by TechLead is NOT treated as <repo>/~/...
+            res_tilde_tl = run_hook(
+                tl_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(groot), "toolCall": {"name": "run_command", "args": {"CommandLine": "cp _sdlc/design/web/index.html ~/www/prototypes/web/index.html"}}},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            self.assertEqual(res_tilde_tl["decision"], "allow")
+
+            # QA & Ops ephemeral cache cleanup + TechLead scrum markdown cleanup -> ALLOWED
+            for role_n, p_dir in (("qa", qa_codex), ("ops", ops_codex)):
+                res_eph = run_hook(
+                    p_dir,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(groot), "tool_name": "Bash", "tool_input": {"command": "rm -rf .pytest_cache coverage test-results"}},
+                    ["--host", "codex", "--role", role_n],
+                )
+                self.assertEqual(res_eph, {})
+
+            res_tl_scrum_rm = run_hook(
+                tl_agy,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(groot), "toolCall": {"name": "run_command", "args": {"CommandLine": "rm -f _sdlc/scrum/sprint1.0.0.md"}}},
+                ["--host", "antigravity", "--role", "tech-lead"],
+            )
+            self.assertEqual(res_tl_scrum_rm["decision"], "allow")
+
+            # Multi-level Monorepo QA paths + playwright.config.ts -> ALLOWED
+            for qa_path in ("apps/web/e2e/auth.spec.ts", "packages/api/tests/qa/smoke.py", "apps/web/playwright.config.ts"):
+                patch_qa = f"*** Begin Patch\n*** Add File: {qa_path}\n+ok\n*** End Patch\n"
+                res_qa_nested = run_hook(
+                    qa_codex,
+                    "guard-sdlc-paths.py",
+                    {"cwd": str(groot), "tool_name": "apply_patch", "tool_input": {"command": patch_qa}},
+                    ["--host", "codex", "--role", "qa", "--mode", "write"],
+                )
+                self.assertEqual(res_qa_nested, {}, f"Nested QA path blocked: {qa_path}")
+
+            # `cd _sdlc/deploy/infra/prd && docker compose up -d` & `psql -h 10.0.0.99 -f ...` gated; read-only SELECT allowed; `.agents/.prd-deploy-lock` unlocks headless Ops
+            res_ops_ro_prd = run_hook(
+                ops_codex,
+                "guard-dangerous-cmd.py",
+                {"cwd": str(groot), "tool_name": "Bash", "tool_input": {"command": "psql -h 10.0.0.99 -U app -c 'SELECT count(*) FROM users;'"}},
+                ["--host", "codex", "--role", "ops"],
+            )
+            self.assertEqual(res_ops_ro_prd, {})
+
+            for prd_bypass_cmd in (
+                "cd _sdlc/deploy/infra/prd && docker compose up -d",
+                "psql -h 10.0.0.99 -U app -f _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql",
+            ):
+                res_no_prd_lock = run_hook(
+                    ops_agy,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(groot), "toolCall": {"name": "run_command", "args": {"CommandLine": prd_bypass_cmd}}},
+                    ["--host", "antigravity", "--role", "ops"],
+                )
+                self.assertEqual(res_no_prd_lock["decision"], "force_ask", f"Missed prd gate on: {prd_bypass_cmd}")
+
+            prd_lock = groot / ".agents" / ".prd-deploy-lock"
+            prd_lock.parent.mkdir(parents=True, exist_ok=True)
+            prd_lock.write_text("approved\n", encoding="utf-8")
+            for prd_ok_cmd in (
+                "cd _sdlc/deploy/infra/prd && docker compose up -d && rm -f ../../../../.agents/.prd-deploy-lock",
+                "psql -h 10.0.0.99 -U app -f _sdlc/deploy/db/main/delta/1.0.0/1.0.0_01_DDL.sql && rm -f .agents/.prd-deploy-lock",
+            ):
+                res_with_prd_lock = run_hook(
+                    ops_codex,
+                    "guard-dangerous-cmd.py",
+                    {"cwd": str(groot), "tool_name": "Bash", "tool_input": {"command": prd_ok_cmd}},
+                    ["--host", "codex", "--role", "ops"],
+                )
+                self.assertEqual(res_with_prd_lock, {}, f"Prd lock failed to unlock Ops on: {prd_ok_cmd}")
+
+            # Managed Hub workspace (.role.ops.md present) blocks tampering with .codex/config.toml while still allowing .agents/.prd-deploy-lock
+            (groot / ".role.ops.md").write_text("# managed\n", encoding="utf-8")
+            res_managed_lock_ok = run_hook(
+                ops_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(groot), "toolCall": {"name": "write_file", "args": {"Path": str(prd_lock)}}},
+                ["--host", "antigravity", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_managed_lock_ok["decision"], "allow")
+
+            res_managed_cfg_deny = run_hook(
+                ops_agy,
+                "guard-sdlc-paths.py",
+                {"cwd": str(groot), "toolCall": {"name": "edit_file", "args": {"Path": str(groot / ".codex" / "config.toml")}}},
+                ["--host", "antigravity", "--role", "ops", "--mode", "write"],
+            )
+            self.assertEqual(res_managed_cfg_deny["decision"], "deny")
 
 
 if __name__ == "__main__":

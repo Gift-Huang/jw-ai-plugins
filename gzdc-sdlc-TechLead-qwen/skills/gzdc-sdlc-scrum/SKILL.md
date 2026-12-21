@@ -40,19 +40,19 @@ description: >-
        git checkout <devBranch>
        git checkout -b {x.y.z}
        ```
-       在 `{x.y.z}` 分支完成 `_sdlc/design/` 原型同步与 `sprint{x.y.z}` 第 8 列「实施详情」锁死后，**必须先在 `{x.y.z}` 执行 `git add` + `git commit`**（保持主工作区干净，避免后续 worktree 漏掉最新契约或合并冲突）；`@Tech-Lead` 随后执行 `git push -u origin {x.y.z}` 派单给 `@Developer`（**`@Tech-Lead` 到此止步，严禁执行 Step B/C 创建 `.WorkTree` 编写业务源码**）。
+       在 `{x.y.z}` 分支完成 `_sdlc/design/` 原型同步与 `sprint{x.y.z}` 第 8 列「实施详情」锁死后：若有本地文件变更须先在 `{x.y.z}` 执行 `git add` + `git commit`（保持主工作区干净；若为 Outline 模式且本轮无 UI 原型等本地文件改动，工作区本就干净则无需 commit），**无论本地是否有新 commit，`@Tech-Lead` 都必须执行 `git push -u origin {x.y.z}` 确保远端存在该版本分支**，并在回复末尾独立成行写出 **`👉 交接：@Developer`** 派单（**`@Tech-Lead` 到此止步，严禁执行 Step B/C 创建 `.WorkTree` 编写业务源码**）。
      - **`@Developer`（运行在独立电脑/服务器）**：**严禁仅凭本机旧分支上的 `manifest.json` 盲目 `git pull`**（防止 `@Tech-Lead` 在另一台机器已完成上版归档并切入新版本 `{next}` 后，本机仍停留在旧版本分支）！开工前必按以下三步同步远端最新迭代：
        1. `git fetch origin --prune --tags`；
        2. `git checkout <devBranch> && git pull origin <devBranch>`，重新读取最新 `_sdlc/manifest.json` 的 `currentVersion`（确认真实活跃版本 `{x.y.z}`），若本机仍留有已合入 `<devBranch>` 的历史版本分支（如上一版 `{prev}`），顺手执行 `git branch -d {prev}` 清理本机旧分支；
-       3. 切换到活跃版本分支 `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（本机首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`），确认主工作区干净后进入 Step B。
-   - **Step B · 本机项目同级 `.WorkTree` 隔离开发各 Task（仅 `solo` / `@Developer` 在本机执行，其他角色机器不可见也无需可见）**：
-     - 统一在本机项目根目录（repo root folder）的**同级**创建 `.WorkTree` 目录（`../.WorkTree/<项目目录名>/`），每个 Task 基于干净的本地 `{x.y.z}` 版本分支创建独立 worktree 与临时任务分支 `task/<TaskID>`（路径加引号兼容含空格目录名；若中断重入时该分支已存在则直接挂载/复用）：
+       3. 切换到活跃版本分支：若 `origin/{x.y.z}` 已存在，执行 `git checkout "{x.y.z}" && git pull origin "{x.y.z}"`（首次检出用 `git checkout -b "{x.y.z}" --track "origin/{x.y.z}"`）；**若远端尚不存在 `origin/{x.y.z}` 但 `sprint{x.y.z}`（如 Outline 云端纯后端/缺陷迭代）已存在锁死好的待做任务，直接基于最新 `origin/<devBranch>` 执行 `git checkout -b "{x.y.z}" && git push -u origin "{x.y.z}"` 自愈建好远端版本分支**，确认主工作区干净后进入 Step B。
+   - **Step B · 本机项目同级 `.WorkTree` 隔离开发各 Task（仅 `solo` / `@Developer` 在本机执行，主会话驻留主仓）**：
+     - 始终保持当前 AI CLI 主会话驻留在主项目根目录（确保未入库的 `.role.developer.md`、角色插件 Hooks 与 `outline` MCP 持续生效），在本机项目根目录同级创建 `.WorkTree` 目录（`../.WorkTree/<项目目录名>/`），每个 Task 基于干净的本地 `{x.y.z}` 版本分支创建独立 worktree 与临时任务分支 `task/<TaskID>`（若主仓存在 `.role.*.md`，可顺手软链至 worktree 防止子进程迷失角色）：
        ```bash
        mkdir -p "../.WorkTree/<repo-name>"
        git worktree add -b "task/<TaskID>" "../.WorkTree/<repo-name>/<TaskID>" "{x.y.z}"
        ```
-     - 在该 worktree 目录内将该 Task 置为 `🟡 进行中`，完成业务代码、单元测试、`delta/{x.y.z}/` 增量脚本开发与本地编译/Lint/单测 + `gzdc-deliverable-auditor` 自检，将该 Task（若为修复严重缺陷的 `🐛 缺陷` 单，同步将其关联的原 `❌ 未通过` 任务）更新为 **`🔵 待验收`**，并将变更提交到该 worktree 分支（`git add` + `git commit`）。
-   - **Step C · Task 完成后合并回本机版本分支、删除本机 Worktree 并推送（仅 `solo` / `@Developer` 执行）**：
+     - 将该 Task 置为 `🟡 进行中`（Outline 模式立即经 MCP 更新；本地模式在 worktree 内更新），在 worktree 目录内完成业务代码、单元测试、`delta/{x.y.z}/` 增量脚本开发与本地编译/Lint/单测验证，将该 Task（若为修复严重缺陷的 `🐛 缺陷` 单，同步将其关联的原 `❌ 未通过` 任务）更新为 **`🔵 待验收`**，并将变更提交到该 worktree 分支（`git -C "../.WorkTree/<repo-name>/<TaskID>" add -A && git -C "../.WorkTree/<repo-name>/<TaskID>" commit ...`）。
+   - **Step C · Task 完成后合并回本机版本分支、删除本机 Worktree、执行交付物自检并推送（仅 `solo` / `@Developer` 执行）**：
      - 切回本机主工作区的版本分支 `{x.y.z}`（多角色/有远端时**先执行 `git pull origin "{x.y.z}"`** 同步期间 `@QA` 或 `@Tech-Lead` 在其他机器推送的状态/新增缺陷单更新，避免后续 push non-fast-forward 冲突），再将 Task 的 worktree 分支合并进来：
        ```bash
        git checkout "{x.y.z}"
@@ -64,7 +64,7 @@ description: >-
        git worktree remove "../.WorkTree/<repo-name>/<TaskID>"
        git branch -d "task/<TaskID>"
        ```
-     - **跨机提测前必检与弹性链式交接（防漏合 Worktree）**：由于 `.WorkTree` 仅存在于 `@Developer` 本机，其他角色服务器看不到你的 worktree，因此 `@Developer` 执行 `git push origin {x.y.z}` 提测前，**必须在本机核验 `git worktree list` 确认本次提测 Task 的 worktree 确已合入本地 `{x.y.z}` 且已删除清理**，随后推送远端并默认链式转交 **`@Ops`** 检查 DB 存量影响并部署目标测试环境（若遇上游契约歧义则反馈 `@Tech-Lead`；在多机器人群聊中优先使用群上下文注入的对应角色真实 `@机器人名称` 或按用户当轮显式指令弹性交接）。
+     - **合并清理后交付物自检与链式交接（防漏合 Worktree）**：**在 worktree 已合并回本地 `{x.y.z}` 且已删除清理之后、`git push origin {x.y.z}` 之前**，调用只读子智能体 **`gzdc-deliverable-auditor`**（同时核验 `git worktree list` 无残留未合并 worktree 且 `_sdlc/` 三域契约全部 `PASS`）；随后执行 `git push origin {x.y.z}`，并在回复末尾独立成行写出 **`👉 交接：@Ops`**（或群上下文声明的真实 `@机器人名称`）触发部署。
 
 ---
 
@@ -101,7 +101,7 @@ description: >-
    - 一旦本 Sprint 待办条目的 `实施详情` 已确认锁定，按优先级与架构依赖顺序（高危 `🛡️ 安全` / `🔥 紧急` 优先，DB 增量脚本 → 后端契约与服务 → 各前端/客户端 → 部署脚本 → 单测与构建校验）**全自动连续完成**：
    - 每推进一个条目实时同步其状态：
      - **单兵全栈模式（`solo` · 桌面 IDE 交互）**：与多角色保持完全同构闭环——在 `{x.y.z}` 分支提交锁定契约后，每个条目按第 2 节在 `../.WorkTree` 独立开发合并并删除 worktree（`git.enabled: false` 时直接改本地文件），置为 **`🔵 待验收`** → 按 `gzdc-sdlc-ops` 检查目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 补齐）并部署环境 → 按 `gzdc-sdlc-qa` 执行审查实测（无问题置为 **`✅ 通过`**；发现问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单，严重缺陷将原任务置 `❌ 未通过`、小问题置 `✅ 通过`，随后继续在 `.WorkTree` 修复新增 `🐛 缺陷` 单直至本迭代全量条目均为 **`✅ 通过`**）；
-     - **多角色飞书群自动接力模式（`TechLead` / `Developer` / `Ops` / `QA`）**：`@Tech-Lead` 与 PO 确认完技术/实施方案（及新页面原型）后在 `{x.y.z}` 锁死第 8 列「实施详情」置为 `⚪ 待开始` 并 **`git push -u origin {x.y.z}`** 派单；**`@Developer` 全自动接单**，在 `../.WorkTree` 按 Task 独立完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）与 **`deploy/infra/` 部署脚本**，自测全绿并调 `gzdc-deliverable-auditor` 通过后置为 **`🔵 待验收`**，合并回本地 `{x.y.z}` 并删除 worktree 后 **`git push origin {x.y.z}`** 转交 `@Ops`；**`@Ops` 全自动接单**，核查 DB 改动对存量数据的影响并自动部署 `Dev`（若需补 `03_Data` 或部署报错则打回 `@Developer`，连续 2 次未过中断通知 PO），部署就绪后转交 `@QA`；**`@QA` 全自动接单**，在 `Dev` 执行独立 `git diff` 审查与实测（无问题置 `✅ 通过`；有问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单并标原任务 `❌ 未通过` 或 `✅ 通过`，严重与小问题均自动派给 `@Developer` 本迭代立即修复，严重缺陷修复重提时连同原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；`Dev` 全量通过后，`@Ops` 按指令自动部署 `UAT` 或经 PO 确认部署 `Prd`，每次部署后由 `@QA` 执行 Smoke Test，全部通过并经 PO 确认上线后交 `@Tech-Lead` 执行 `gzdc-sdlc-archive` 归档收口。
+     - **多角色飞书群自动接力模式（`TechLead` / `Developer` / `Ops` / `QA`）**：`@Tech-Lead` 与 PO 确认完技术/实施方案（及新页面原型）后在 `{x.y.z}` 锁死第 8 列「实施详情」置为 `⚪ 待开始`，执行 **`git push -u origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Developer`** 派单；**`@Developer` 全自动接单**，在 `../.WorkTree` 按 Task 独立完成业务源码、单元测试、`deploy/db/**/delta/`（`01_DDL` / `02_Seed` / `03_Data`）与 **`deploy/infra/` 部署脚本**，合并回本地 `{x.y.z}` 并删除 worktree 后调 `gzdc-deliverable-auditor` 通过、置为 **`🔵 待验收`**，执行 **`git push origin {x.y.z}`** 并在末尾输出 **`👉 交接：@Ops`**；**`@Ops` 全自动接单**，核查 DB 改动对存量数据的影响——**`local / dev / test / uat` 所有非生产环境统一免确认自动部署**（若需补 `03_Data` 或部署报错则输出 `👉 交接：@Developer` 打回，连续 2 次未过中断通知 PO），部署就绪后输出 **`👉 交接：@QA`**；**`@QA` 全自动接单**，在 `local / dev / test / uat` 非生产环境对 `🔵 待验收` 任务执行独立 `git diff` 审查与全量实测（无问题置 `✅ 通过`；有问题在 `sprint{x.y.z}` 新增 `🐛 缺陷` 单并标原任务 `❌ 未通过` 或 `✅ 通过`，严重与小问题均在末尾输出 `👉 交接：@Developer` 派回本迭代立即修复，严重缺陷修复重提时连同原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；非生产环境全量通过后，仅在部署 **`Prd`** 前由 `@Ops` 调 `gzdc-release-gatekeeper (pre-release)` + 核查生产存量数据并向 PO 汇报请求确认，获 PO 确认后（无头模式用单次 `.agents/.prd-deploy-lock` 放行并立即清理）部署 `Prd` 再交 `@QA` 执行无损只读 Smoke Test，全部通过并经 PO 确认上线后交 `@Tech-Lead` 执行 `gzdc-sdlc-archive` 归档收口。
    - **开发、测试环境部署与 QA 执行全过程严禁因常规实现细节停下打断用户**（仅当触发 `prd` 生产部署确认、`prd` 异常/`local-dev-uat` 2 次失败熔断、删表/删数据卷高危红线，或发现上游契约冲突时通知 PO / `@Tech-Lead`）。
    - *(注：若用户明确指定“只做某一个 `Task ID`”，则仅对该指定条目执行预检确认与编码。)*
 

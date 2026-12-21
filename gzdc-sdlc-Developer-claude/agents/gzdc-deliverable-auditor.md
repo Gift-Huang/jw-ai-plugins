@@ -50,7 +50,7 @@ disallowedTools:
    - **流程图拓扑准入双向核验（防漏出 & 防过度设计）**：结合任务「实施详情」与 `gzdc-sdlc-design` 通用拓扑复杂度准则执行双向核验——对单向线性序列、浅层确定性分流、同步请求-响应闭环及常规 CRUD/UI 等免出拓扑，**豁免 `flow-*.html`（不误报缺失）并拦截过度设计的冗余 `flow-*.html`**；仅对命中深层嵌套决策拓扑、含逆向环路状态机、异步时序编排或高敏并发资损链路的必出拓扑，确认 `flow-<topic>.html` 存在且已回填引用；
    - **功能上下文就近内聚与原位回跳核验**：凡产出 `flow-<topic>.html` 的有界面子项目，确认 `index.html` 中指向 `./flow-<topic>.html` 的入口**内聚挂载于目标业务功能单元的局部视图容器内**（**若提升或堆放至应用级全局顶部导航栏、主菜单、页脚或全局原型辅助控制条等公共外壳区域，直接判定为不合规**），且 `flow-<topic>.html` 返回入口携带对应功能视图路由标识或定位锚点实现原位回跳。
 4. **DB 与 Infra 双轨纪律及机密脱敏 (`_sdlc/deploy/{db,infra}/` 或 `_ref.md` 原路径)**
-   - **红线检查**：确认研发期 `git diff` **未修改任何内部或外部引用路径下的 `deploy/**/full/` 基线**，且工作区未遗留临时归档锁文件 `_sdlc/.archive-lock`；
+   - **红线检查**：确认研发期 `git diff` **未修改任何内部或外部引用路径下的 `deploy/**/full/` 基线**，且工作区未遗留任何临时审批/初始化锁文件（`_sdlc/.archive-lock`、`_sdlc/.init-lock`、`.agents/.prd-deploy-lock`）；
    - **无空文件与命名检查**：（仅当数据库不为 `none` 时核查 DB）确认 `db/<db_id>/delta/{x.y.z}/`（`01_DDL.sql`、`02_Seed[.sql|_{env}.sql]`、`03_Data[.sql|_{env}.sql]`）与启用双轨的 `infra/**/delta/{x.y.z}/` 命名规范，且无空 `.sql`/`.yaml` 文件；确认含 `_ref.md` 的节点内未双写实体脚本或空壳子目录；
    - **机密扫描**：确认新增/改动的 SQL 与 Infra 脚本无明文生产密码、私钥或真实 API Key。
 

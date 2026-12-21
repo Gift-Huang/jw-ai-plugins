@@ -9,6 +9,8 @@ import sys
 from _sdlc_utils import (
     emit_session_context,
     find_all_sdlc_roots,
+    find_hub_anchor_root,
+    get_base_dir,
     get_frozen_patterns,
     inspect_git_repo,
     load_manifest,
@@ -37,17 +39,17 @@ ROLE_BANNERS = {
         "将任务（修复严重缺陷时含关联的原 `❌ 未通过` 任务）置为 `🔵 待验收`（严禁自评 `✅ 通过`）并 `git push origin {x.y.z}`，自动链式转交 `@Ops` 执行环境部署。"
     ),
     "ops": (
-        "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员 · Dev / UAT / Prd 部署执行）—— 部署前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
+        "当前角色模式：`@Ops`（多环境部署与数据库存量影响核查员 · 非生产与 Prd 部署执行）—— 部署前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
         "先对比 `deploy/db/**/delta/{x.y.z}/` 与目标环境数据库真实存量数据，检查是否需补充/修正 `03_Data` 迁移脚本（不向 Sprint 写任务）："
-        "`local`、`dev`、`uat` 免确认自动部署——若发现需补 `03_Data` 迁移或部署脚本/DDL 报错，直接通知 `@Developer` 修复（`@Developer` 连续修改 2 次仍未通过则中断部署并通知 PO）；"
-        "`prd` 生产部署必先获人类 PO 显式确认——若 `prd` 部署前发现存量数据仍需补 `03_Data` 迁移或部署报错，立即中断并通知 PO 决策；"
-        "硬门禁全局 `deny` 建 `.WorkTree` 及写入任何仓库业务代码或 `_sdlc/` 文件（仅允许在本机 `.agents/`、`.codex/`、`.qwen/`、`.claude/` 配置 CLI/MCP 与写 `/tmp/`）；部署成功后链式转交 `@QA` 执行实测或 Smoke Test。"
+        "`local`、`dev`、`test`、`uat` 统一免确认自动部署——若发现需补 `03_Data` 迁移或部署脚本/DDL 报错，直接通知 `@Developer` 修复（`@Developer` 连续修改 2 次仍未通过则中断部署并通知 PO）；"
+        "仅 `prd` 生产部署必先调用 `gzdc-release-gatekeeper (pre-release)` 并获人类 PO 显式确认（无头模式下获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除；若 `prd` 发现需补 `03_Data` 迁移或部署报错，立即中断并通知 PO 决策）；"
+        "硬门禁全局 `deny` 建 `.WorkTree` 及写入任何仓库业务代码或 `_sdlc/` 文件（仅允许在 `.agents/` 等本机 CLI 目录与 `/tmp/` 操作）；部署成功后在回复末尾单独写 `👉 交接：@QA` 触发下游验收。"
     ),
     "qa": (
-        "当前角色模式：`@QA`（独立审查与测试验证裁判 · Code Review + 功能实测 + UAT/Prd Smoke Test）—— 测试前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
-        "在 `@Ops` 已部署就绪的目标环境上执行独立审查与实测（`Dev` 做 `git diff devBranch...{x.y.z}` 审查 + 全量功能/接口/安全测试；`UAT` 与 `Prd` 做 Smoke Test，其中 `Prd` 仅限无损只读/健康冒烟）："
-        "不出冗余二合一报告——无问题直接将任务置为 `✅ 通过`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`；`Dev`/`UAT` 自动派给 `@Developer` 本迭代立即修复，`Prd` 冒烟异常录入后立即告警 PO 决策回滚或热修）；"
-        "允许在独立黑盒测试目录 `e2e/`、`qa/`、`tests/e2e/`、`tests/qa/`、`playwright/`、`test-results/`、`.qa/`、`/tmp/` 写自动化测试脚本及在本机 CLI 目录配 MCP/Skill/Rule，硬门禁全局 `deny` 修改任何业务代码、开发单测、原型与部署/DB 脚本及执行 `prd` 部署。"
+        "当前角色模式：`@QA`（独立审查与测试验证裁判 · Code Review + 功能实测 + Prd Smoke Test）—— 测试前必先 `git fetch origin --prune --tags` 并同步 `devBranch` 获取最新基准版本 `{x.y.z}`（顺手 `git branch -d` 清理已归档旧分支），再检出并拉取最新 `origin/{x.y.z}`；"
+        "在 `@Ops` 已部署就绪的目标环境上执行独立审查与实测（`local / dev / test / uat` 非生产环境统一对 `🔵 待验收` 任务执行 `git diff devBranch...{x.y.z}` 审查 + 全量功能/接口/安全正负向实测，对已 `✅ 通过` 晋级任务执行回归冒烟；`prd` 生产环境仅限无损只读/健康 Smoke Test）："
+        "不出冗余二合一报告——无问题直接将任务置为 `✅ 通过`；发现问题则在 `sprint{x.y.z}`（本地文件或 Outline MCP）新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`；非生产环境统一在回复末尾写 `👉 交接：@Developer` 派回立即修复，`Prd` 冒烟异常录入后立即告警 PO 决策回滚或热修）；"
+        "允许在多层子项目黑盒测试目录 `**/e2e/`、`**/qa/`、`**/tests/e2e/`、`**/tests/qa/`、`**/playwright/`、`test-results/`、`.qa/`、`/tmp/` 写自动化测试脚本，硬门禁全局 `deny` 修改任何业务代码、开发单测、原型与部署/DB 脚本及执行 `prd` 部署。"
     ),
 }
 
@@ -264,15 +266,25 @@ def main() -> None:
     role = resolve_role(sys.argv)
     roots = find_all_sdlc_roots(payload)
     if not roots:
-        cwd = str(payload.get("cwd") or payload.get("workspace_root") or os.getcwd())
-        tl_anchor = os.path.join(cwd, ".role.tech-lead.md")
+        base_ws = get_base_dir(payload) or str(payload.get("workspace_root") or os.getcwd())
+        anchor_root, anchor_file = find_hub_anchor_root(base_ws)
+        tl_anchor = os.path.join(anchor_root or base_ws, ".role.tech-lead.md")
         if role == "tech-lead" and os.path.isfile(tl_anchor):
             msg = (
                 "[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `.role.tech-lead.md`，但尚未初始化 `_sdlc/` 目录："
                 "当人类 PO 发送初始化指令，或首次向你提出业务需求时，请先读取 `.role.tech-lead.md` 中由 `agent-hub` 预配下发的完整参数"
                 "（`projectCode`、`initialVersion`、`devBranch`、`designPreview`、`environments`、`scrumBackend` / `outlineRootFolder`），"
-                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（子项目/`has_ui`/DB 直接看代码与 `AGENTS.md` 识别，存量数据库与部署脚本统一迁入 `_sdlc/` 并推送 `devBranch`；"
+                "**100% 免询问**自动调用 `gzdc-sdlc-init` 完成 `_sdlc/` 初始化（迁移存量脚本前先写 `_sdlc/.init-lock`、提交前删除；子项目/`has_ui`/DB 直接看代码与 `AGENTS.md` 识别，存量数据库与部署脚本统一迁入 `_sdlc/` 并推送 `devBranch`；"
                 "**若发生了存量脚本迁移，必须在回复中向用户清晰列出 `原路径 -> _sdlc 新路径` 的迁移对照清单**），严禁绕过 `_sdlc/` 直接修改业务源码！"
+            )
+            if host in ("claude", "codex", "qwen"):
+                rules_text = load_bundled_rules()
+                if rules_text:
+                    msg = f"{msg}\n\n{rules_text}"
+        elif role in ("developer", "ops", "qa") and anchor_root:
+            msg = (
+                f"[gzdc-sdlc] 当前工作区检测到 `agent-hub` 角色锚点 `{anchor_file}`（当前角色：`{role}`），但尚未初始化 `_sdlc/` 目录："
+                "硬门禁已开启防抢跑写保护，**严禁绕过 `_sdlc/` 直接编写或修改任何业务代码**！请直接提示先由 `@Tech-Lead` 完成 `gzdc-sdlc-init` 初始化与 Sprint 锁单，并在回复末尾单独输出 `👉 交接：@Tech-Lead`。"
             )
             if host in ("claude", "codex", "qwen"):
                 rules_text = load_bundled_rules()

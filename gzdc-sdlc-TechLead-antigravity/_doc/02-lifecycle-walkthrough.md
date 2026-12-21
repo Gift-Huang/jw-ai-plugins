@@ -42,18 +42,18 @@ sequenceDiagram
     Note right of Hook: 主仓与 ../.WorkTree 内均强制拦截：偷读/修改冻结端 · 误改 full/<br/>_ref.md 双写 · 角色越权写 · 免 TABLE TRUNCATE / Git 强推
 
     Note over User,Sub: 阶段 4：提交前只读审计、多环境部署 (Ops) 与审查实测/冒烟 (QA)
-    Main->>Sub: 调用 gzdc-deliverable-auditor (校验双源一致性 / scrum / HTML / deploy) -> PASS
-    Main->>Main: gzdc-sdlc-ops 核查目标库真实存量数据（需补 03_Data 则回 .WorkTree 补齐）并部署 Dev
-    Main->>Main: gzdc-sdlc-qa 执行 git diff 审查与实测（无问题置 ✅ 通过；有问题在 sprint 新增 🐛 缺陷单并标 ❌ 未通过/✅ 通过后修复）
-    Main->>Main: 按需部署 UAT / 经用户确认部署 Prd -> gzdc-sdlc-qa 执行 Smoke Test 确认全量 ✅ 通过
+    Main->>Sub: 调用 gzdc-deliverable-auditor (合并删除 worktree 后校验双源一致性 / scrum / HTML / deploy) -> PASS
+    Main->>Main: gzdc-sdlc-ops 核查目标库真实存量数据（需补 03_Data 则回 .WorkTree 补齐）并免确认自动部署非生产环境 (local/dev/test/uat)
+    Main->>Main: gzdc-sdlc-qa 在非生产环境执行 git diff 审查与实测（无问题置 ✅ 通过；有问题在 sprint 新增 🐛 缺陷单并标 ❌ 未通过/✅ 通过后修复）
+    Main->>Sub: (部署 Prd 前) 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO
+    Main->>Main: 经用户显式确认部署 Prd -> gzdc-sdlc-qa 执行无损只读 Smoke Test 确认全量 ✅ 通过
 
-    Note over User,Sub: 阶段 5：发版把关与上线归档合流（Full 合流 + 归档 Sprint + Merge devBranch + Tag + Push + 删版本分支）
-    Main->>Sub: 调用 gzdc-release-gatekeeper (pre-release) -> 输出 GO
+    Note over User,Sub: 阶段 5：上线归档合流（Full 合流 + 归档 Sprint + Merge devBranch + Tag + Push + 删本地与远端版本分支）
     User->>Main: "当前版本已正式上线，请执行发版收口"
     Main->>Hook: gzdc-sdlc-archive 将 DB (含通用 Seed 多环境同步) 与双轨 Infra 合流写入 full/
-    Hook->>User: 弹窗确认允许更新生产全量基线 full/
+    Hook->>User: 弹窗确认（无头模式凭 _sdlc/.archive-lock 放行）允许更新生产全量基线 full/
     User-->>Hook: 批准放行
-    Main->>Main: 迁出延期任务 -> sprint1.2.3 归档 completed -> 建 sprint1.2.4 同步版本号 -> (git.enabled 时) merge 1.2.3 回 devBranch + 打 1.2.3 Tag + push 远端 devBranch + 删本地 1.2.3 分支
+    Main->>Main: 迁出延期任务 -> sprint1.2.3 归档 completed -> 建 sprint1.2.4 同步版本号 -> (git.enabled 时) merge 1.2.3 回 devBranch + 打 1.2.3 Tag + push devBranch 与 refs/tags/1.2.3 + 删本地与远端 1.2.3 分支
     Main->>Sub: 调用 gzdc-release-gatekeeper (post-release) -> 输出 ARCHIVE PASS
 ```
 

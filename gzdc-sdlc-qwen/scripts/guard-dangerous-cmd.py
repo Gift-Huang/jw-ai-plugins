@@ -10,15 +10,19 @@ import shlex
 import sys
 
 from _sdlc_utils import (
+    PRD_DEPLOY_LOCK_REL,
     check_role_write_restriction,
     emit_pre_tool_decision,
     extract_tool_invocation,
     find_all_sdlc_roots,
+    find_hub_anchor_root,
     get_base_dir,
     get_configured_worktree_roots,
     get_frozen_patterns,
     get_protected_full_patterns,
     has_active_archive_lock,
+    has_active_init_lock,
+    has_active_prd_deploy_lock,
     load_manifest,
     matches_sdlc_pattern,
     resolve_host,
@@ -976,9 +980,11 @@ def extract_candidate_tokens_with_cwd(cmd: str, base_dir: str) -> list[tuple[str
     return results
 
 
-def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> list[tuple[str, str]]:
-    """Extract (effective_cwd, explicit_write_destination) pairs without flagging 2>&1 or read-only inputs."""
-    targets: list[tuple[str, str]] = []
+def extract_explicit_shell_write_targets_with_cwd_and_verbs(
+    cmd: str, base_dir: str
+) -> list[tuple[str, str, str]]:
+    """Extract (effective_cwd, explicit_write_destination, verb) triples without flagging 2>&1 or read-only inputs."""
+    targets: list[tuple[str, str, str]] = []
     effective_cwd = base_dir
 
     for pipe_seg in split_pipeline_list(cmd):
@@ -995,13 +1001,13 @@ def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> li
             for m in REDIRECT_TARGET_RE.finditer(st):
                 dest = (m.group(1) or m.group(2) or m.group(3) or "").strip()
                 if dest and dest != "/dev/null":
-                    targets.append((effective_cwd, dest))
+                    targets.append((effective_cwd, dest, "redirect"))
 
             for pat in INLINE_SCRIPT_WRITE_PATTERNS:
                 for im in pat.finditer(st):
                     dest = im.group(1).strip()
                     if dest and dest != "/dev/null":
-                        targets.append((effective_cwd, dest))
+                        targets.append((effective_cwd, dest, "inline"))
 
             verb, parts, idx, _ = parse_stage_verb_and_parts(st)
             if not verb:
@@ -1017,7 +1023,7 @@ def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> li
             if verb == "tee":
                 for p in non_flags:
                     if p != "/dev/null":
-                        targets.append((effective_cwd, p))
+                        targets.append((effective_cwd, p, verb))
             elif verb in ("cp", "install"):
                 t_dir = ""
                 for a_i, arg in enumerate(raw_args):
@@ -1028,21 +1034,26 @@ def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> li
                         t_dir = arg.split("=", 1)[1]
                         break
                 if t_dir:
-                    targets.append((effective_cwd, t_dir))
+                    targets.append((effective_cwd, t_dir, verb))
                 elif len(non_flags) >= 2:
-                    targets.append((effective_cwd, non_flags[-1]))
+                    targets.append((effective_cwd, non_flags[-1], verb))
             elif verb == "mv" and len(non_flags) >= 2:
                 for p in non_flags:
-                    targets.append((effective_cwd, p))
+                    targets.append((effective_cwd, p, verb))
+            elif verb == "git" and non_flags:
+                git_sub = non_flags[0]
+                if git_sub in ("mv", "rm") and len(non_flags) >= 2:
+                    for p in non_flags[1:]:
+                        targets.append((effective_cwd, p, f"git-{git_sub}"))
             elif verb in ("touch", "truncate", "rm", "unlink", "mkdir", "rmdir") and non_flags:
                 for p in non_flags:
-                    targets.append((effective_cwd, p))
+                    targets.append((effective_cwd, p, verb))
             elif verb == "dd":
                 for arg in raw_args:
                     if arg.startswith("of="):
                         dest = arg[3:].strip("'\"")
                         if dest and dest != "/dev/null":
-                            targets.append((effective_cwd, dest))
+                            targets.append((effective_cwd, dest, verb))
             elif verb in ("sed", "perl") and any(
                 p == "-i"
                 or p.startswith("-i")
@@ -1052,9 +1063,13 @@ def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> li
             ):
                 if len(non_flags) >= 2:
                     for p in non_flags[1:]:
-                        targets.append((effective_cwd, p))
+                        targets.append((effective_cwd, p, verb))
 
     return targets
+
+
+def extract_explicit_shell_write_targets_with_cwd(cmd: str, base_dir: str) -> list[tuple[str, str]]:
+    return [(c, t) for c, t, _ in extract_explicit_shell_write_targets_with_cwd_and_verbs(cmd, base_dir)]
 
 
 def resolve_sdlc_target(
@@ -1072,10 +1087,11 @@ def resolve_sdlc_target(
     if not raw_path or raw_path.startswith("/dev/"):
         return "", False, ""
 
+    expanded_raw = os.path.expanduser(raw_path)
     abs_tok = (
-        os.path.abspath(raw_path)
-        if os.path.isabs(raw_path)
-        else (os.path.abspath(os.path.join(base_dir, raw_path)) if base_dir else "")
+        os.path.abspath(expanded_raw)
+        if os.path.isabs(expanded_raw)
+        else (os.path.abspath(os.path.join(base_dir, expanded_raw)) if base_dir else "")
     )
     abs_posix = abs_tok.replace("\\", "/") if abs_tok else ""
 
@@ -1286,15 +1302,19 @@ def check_dangerous_rm(
 
             t_stripped = t.rstrip("/") or "/"
             if t_stripped in ("/", "~", ".", "..", "*", ".*", "_sdlc", ".git") or t.startswith(
-                ("~/", "/*", "./*", "../*")
+                ("~/*", "/*", "./*", "../*")
             ):
                 return True
 
+            t_expanded = os.path.expanduser(t)
             abs_t = (
-                os.path.abspath(t)
-                if os.path.isabs(t)
-                else (os.path.abspath(os.path.join(effective_cwd, t)) if effective_cwd else "")
+                os.path.abspath(t_expanded)
+                if os.path.isabs(t_expanded)
+                else (os.path.abspath(os.path.join(effective_cwd, t_expanded)) if effective_cwd else "")
             )
+            home_abs = os.path.abspath(os.path.expanduser("~"))
+            if abs_t and abs_t == home_abs:
+                return True
             abs_posix = abs_t.replace("\\", "/") if abs_t else ""
 
             norm_roots = [r.replace("\\", "/").rstrip("/") for r in roots]
@@ -1323,6 +1343,8 @@ def check_dangerous_rm(
                     if has_recursive and after_tmp in ("*", ".*"):
                         return True
                     continue
+                if not has_recursive and not any(ch in t for ch in "*?["):
+                    continue
 
             if (
                 abs_posix
@@ -1332,9 +1354,9 @@ def check_dangerous_rm(
                 continue
 
             matched_root, is_inside, rel = resolve_sdlc_target(roots, effective_cwd, t, wt_roots)
-            if not is_inside and roots and not os.path.isabs(t) and not t.startswith(".."):
+            if not is_inside and roots and not os.path.isabs(t_expanded) and not t_expanded.startswith(".."):
                 is_inside = True
-                rel = strip_leading_dot_slash(t)
+                rel = strip_leading_dot_slash(t_expanded)
 
             if not is_inside or not rel or rel in (".", "..") or rel.startswith("../"):
                 return True
@@ -1349,8 +1371,22 @@ def check_dangerous_rm(
             if not rel_parts or ".git" in rel_parts:
                 return True
 
+            if rel == PRD_DEPLOY_LOCK_REL and not has_recursive:
+                continue
+
             if rel_parts[0] == "_sdlc":
-                if not has_recursive and rel == "_sdlc/.archive-lock":
+                if not has_recursive and rel in ("_sdlc/.archive-lock", "_sdlc/.init-lock"):
+                    continue
+                if (
+                    role in ("solo", "tech-lead")
+                    and len(rel_parts) >= 2
+                    and rel_parts[1] == "scrum"
+                    and rel != "_sdlc/scrum"
+                    and (
+                        (not has_recursive and rel.endswith(".md") and rel != "_sdlc/scrum/_ref.md")
+                        or (rel_parts[2:] == ["completed"] and not any(ch in rel for ch in "*?["))
+                    )
+                ):
                     continue
                 return True
 
@@ -1385,9 +1421,11 @@ def check_dangerous_rm(
             if any(ch in rel for ch in "*?["):
                 return True
 
-            # In `solo` mode (or `@Developer` working inside an isolated task `.WorkTree`), allow concrete business source subdirectory refactoring
-            if role == "solo" or (
-                role == "developer" and abs_posix and is_task_worktree_dir(abs_posix, wt_roots)
+            # In `solo` mode, `@Tech-Lead` holding active `.init-lock`, or `@Developer` working inside an isolated task `.WorkTree`, allow concrete subdirectory cleanup/refactoring
+            if (
+                role == "solo"
+                or (role == "tech-lead" and matched_root and has_active_init_lock(matched_root))
+                or (role == "developer" and abs_posix and is_task_worktree_dir(abs_posix, wt_roots))
             ):
                 subproj_roots = {
                     strip_leading_dot_slash(sp)
@@ -1713,26 +1751,121 @@ def check_dangerous_cli_and_sql(sanitized_cmd: str, base_dir: str) -> list[str]:
     return list(dict.fromkeys(labels))
 
 
-def is_prd_deploy_execution(sanitized_cmd: str) -> bool:
-    """Detect live `_sdlc/deploy/infra/prd` deployments while exempting syntax checks (`bash -n`) and `--dry-run`."""
-    if not PRD_EXEC_RE.search(sanitized_cmd):
+def _extract_prd_targets(roots: list[str], manifest_cache: dict[str, dict]) -> list[str]:
+    """Extract configured `environments.prd` target host/IP/cluster tokens from manifest.json."""
+    targets: list[str] = []
+    for r in roots:
+        m = manifest_cache.get(r)
+        if m is None:
+            m = load_manifest(r)
+            manifest_cache[r] = m
+        envs = m.get("environments")
+        if not isinstance(envs, dict):
+            continue
+        raw_prd = envs.get("prd")
+        val = ""
+        if isinstance(raw_prd, str):
+            val = raw_prd.strip()
+        elif isinstance(raw_prd, dict):
+            val = str(raw_prd.get("target") or raw_prd.get("host") or "").strip()
+        if not val:
+            continue
+        if ":" in val and val.lower().startswith(("k8s:", "vm:")):
+            val = val.split(":", 1)[1].strip()
+        if "@" in val:
+            val = val.split("@", 1)[1].strip()
+        if val and val.lower() not in LOCAL_LOOPBACK_HOSTS and val not in targets:
+            targets.append(val)
+    return targets
+
+
+def _is_inside_prd_infra_dir(cwd_path: str, roots: list[str]) -> bool:
+    if not cwd_path:
         return False
+    norm_cwd = cwd_path.replace("\\", "/").rstrip("/")
+    for r in roots:
+        prd_dir = os.path.join(r, "_sdlc", "deploy", "infra", "prd").replace("\\", "/").rstrip("/")
+        if norm_cwd == prd_dir or norm_cwd.startswith(prd_dir + "/"):
+            return True
+    return "/_sdlc/deploy/infra/prd/" in (norm_cwd + "/")
 
+
+def is_prd_deploy_execution(
+    sanitized_cmd: str,
+    base_dir: str = "",
+    roots: list[str] | None = None,
+    manifest_cache: dict[str, dict] | None = None,
+) -> bool:
+    """Detect live `_sdlc/deploy/infra/prd` or configured `environments.prd` target deployments while exempting read-only probes, syntax checks (`bash -n`), and `--dry-run`."""
+    all_roots = roots or []
+    m_cache = manifest_cache if manifest_cache is not None else {}
+    prd_targets = _extract_prd_targets(all_roots, m_cache) if all_roots else []
+
+    effective_cwd = base_dir
     for pipe_seg in split_pipeline_list(sanitized_cmd):
-        if not PRD_EXEC_RE.search(pipe_seg):
-            continue
-        if is_readonly_search_or_view_pipeline(pipe_seg):
+        seg_str = pipe_seg.strip()
+        if not seg_str:
             continue
 
-        for raw_seg in split_exec_subsegments(pipe_seg):
+        if len(split_pipe_stages(seg_str)) == 1:
+            verb_cd, parts_cd, idx_cd, _ = parse_stage_verb_and_parts(seg_str)
+            if verb_cd == "cd" and idx_cd + 1 < len(parts_cd):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts_cd[idx_cd + 1])
+                continue
+
+        if is_readonly_search_or_view_pipeline(seg_str):
+            continue
+
+        in_prd_cwd = _is_inside_prd_infra_dir(effective_cwd, all_roots)
+
+        for raw_seg in split_exec_subsegments(seg_str):
             seg = raw_seg.strip()
-            if not seg or not PRD_EXEC_RE.search(seg):
+            if not seg:
                 continue
 
             verb, parts, idx, _ = parse_stage_verb_and_parts(seg)
             if not verb:
-                return True
+                continue
+            if verb == "cd" and idx + 1 < len(parts):
+                effective_cwd = resolve_cd_dir(effective_cwd, parts[idx + 1])
+                in_prd_cwd = _is_inside_prd_infra_dir(effective_cwd, all_roots)
+                continue
+
             rest = parts[idx + 1 :]
+            hits_prd_path = bool(PRD_EXEC_RE.search(seg))
+            hits_prd_cwd_exec = in_prd_cwd and (
+                verb in ("sh", "bash", "zsh", "kubectl", "helm", "docker", "docker-compose", "ansible-playbook", "terraform", "make")
+                or parts[idx].startswith("./")
+            )
+
+            hits_prd_target = False
+            if prd_targets and any(pt in seg for pt in prd_targets):
+                if verb in ("scp", "rsync"):
+                    hits_prd_target = True
+                elif verb == "ssh":
+                    # Exempt pure read-only remote probes (`uname`, `ps`, `docker ps`, `SELECT`, `curl`, `cat`)
+                    remote_tail = " ".join(rest)
+                    if re.search(
+                        r"\b(?:docker(?:\s+compose|-compose)?\s+(?:up|restart|stop|down|rm|build|pull)|kubectl\s+(?:apply|replace|patch|delete|rollout)|helm\s+(?:install|upgrade|uninstall)|systemctl\s+(?:restart|stop|start|reload)|psql\b[^\n]*\s-f\b|deploy\.sh)\b",
+                        remote_tail,
+                        re.IGNORECASE,
+                    ):
+                        hits_prd_target = True
+                elif verb in DB_CLIENT_VERBS:
+                    # Exempt read-only SELECT/EXPLAIN impact checks; gate `-f <sql>` file execution or mutating DDL/DML
+                    joined_args = " ".join(rest)
+                    if any(a == "-f" or a.startswith("-f") or a.startswith("--file") for a in rest) or re.search(
+                        r"\b(?:CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b",
+                        joined_args,
+                        re.IGNORECASE,
+                    ):
+                        hits_prd_target = True
+                elif verb in ("kubectl", "helm"):
+                    if any(sub in rest for sub in ("apply", "replace", "patch", "rollout", "install", "upgrade")):
+                        hits_prd_target = True
+
+            if not (hits_prd_path or hits_prd_cwd_exec or hits_prd_target):
+                continue
 
             if verb in ("sh", "bash", "zsh"):
                 flags_before_script: list[str] = []
@@ -1763,8 +1896,13 @@ def is_prd_deploy_execution(sanitized_cmd: str) -> bool:
                 ):
                     continue
 
-            if verb in ("docker", "docker-compose") and "--dry-run" in rest:
-                continue
+            if verb in ("docker", "docker-compose"):
+                if "--dry-run" in rest:
+                    continue
+                if hits_prd_cwd_exec and not hits_prd_path and not any(
+                    sub in rest for sub in ("up", "down", "restart", "stop", "rm", "start", "run", "exec")
+                ):
+                    continue
 
             return True
 
@@ -1849,6 +1987,14 @@ def check_git_destructive(
             if not in_worktree:
                 confirm_reasons.append("Git 主工作区强制清理未跟踪文件 (git clean -f)")
         elif subcmd == "push":
+            has_delete = "--delete" in sub_args or "-d" in sub_args
+            if has_delete and role in ("developer", "ops", "qa"):
+                ref_args = [a for a in sub_args if not a.startswith("-")]
+                non_task_refs = [r for r in ref_args[1:] if not r.replace("refs/heads/", "").startswith("task/")]
+                if non_task_refs:
+                    hard_reasons.append(
+                        f"角色 `{role}` 严禁删除远端版本分支或主干分支 ({', '.join(non_task_refs)})，远端版本分支清理仅在上线归档时由 @Tech-Lead 执行"
+                    )
             has_raw_force = any(
                 a == "--force" or (a.startswith("-") and not a.startswith("--") and "f" in a[1:])
                 for a in sub_args
@@ -1884,7 +2030,7 @@ def check_workspace_path_bypasses(
     """Return (hard_deny_reasons, confirmable_reasons)."""
     base_dir = get_base_dir(payload)
     tokens_with_cwd = extract_candidate_tokens_with_cwd(sanitized_cmd, base_dir)
-    explicit_write_targets = extract_explicit_shell_write_targets_with_cwd(sanitized_cmd, base_dir)
+    explicit_write_triples = extract_explicit_shell_write_targets_with_cwd_and_verbs(sanitized_cmd, base_dir)
     hard_reasons: list[str] = []
     confirm_reasons: list[str] = []
 
@@ -1893,13 +2039,15 @@ def check_workspace_path_bypasses(
             manifest_cache[r] = load_manifest(r)
         return manifest_cache[r]
 
-    if is_prd_deploy_execution(sanitized_cmd):
+    if is_prd_deploy_execution(sanitized_cmd, base_dir=base_dir, roots=roots, manifest_cache=manifest_cache):
         if role in ("tech-lead", "developer", "qa"):
             hard_reasons.append(
-                f"角色 `{role}` 严禁执行生产环境（`_sdlc/deploy/infra/prd`）部署命令（生产环境部署由 @Ops 在获人类 PO 显式批准后执行）"
+                f"角色 `{role}` 严禁执行生产环境（`prd`）部署命令（生产环境部署由 @Ops 在获人类 PO 显式批准后执行）"
             )
-        else:
-            confirm_reasons.append("生产环境部署执行 (_sdlc/deploy/infra/prd)")
+        elif not any(has_active_prd_deploy_lock(r) for r in roots):
+            confirm_reasons.append(
+                "生产环境部署执行 (prd · 无头模式下请先向人类 PO 汇报 pre-release 与存量数据影响，获 PO 当轮确认后创建 `.agents/.prd-deploy-lock` 放行并在部署完立即删除)"
+            )
 
     # 1. Frozen subproject protection applies to BOTH read and write shell accesses
     for seg_cwd, tok in tokens_with_cwd:
@@ -1918,7 +2066,7 @@ def check_workspace_path_bypasses(
                 break
 
     # 2. `full/` baseline protection & role write boundaries apply ONLY to actual write targets (never `2>&1` or read-only inputs)
-    for seg_cwd, wtarget in explicit_write_targets:
+    for seg_cwd, wtarget, wverb in explicit_write_triples:
         matched_root, is_inside, rel_w = resolve_sdlc_target(roots, seg_cwd, wtarget, wt_roots)
         if not matched_root or not rel_w:
             continue
@@ -1928,12 +2076,21 @@ def check_workspace_path_bypasses(
             if matches_sdlc_pattern(rel_w, pat):
                 if role in ("developer", "ops", "qa"):
                     hard_reasons.append(f"角色 `{role}` 严禁通过 Shell 写入/修改生产全量基线 (`{rel_w}`)")
-                elif not has_active_archive_lock(matched_root, manifest):
+                elif not (has_active_init_lock(matched_root) or has_active_archive_lock(matched_root, manifest)):
                     confirm_reasons.append(f"Shell 命令尝试写入/修改生产全量基线 (`{rel_w}`)")
                 break
 
         if is_inside and role != "solo":
-            role_err = check_role_write_restriction(role, rel_w)
+            rel_parts = [p for p in strip_leading_dot_slash(rel_w).split("/") if p]
+            is_ephemeral_cleanup = (
+                wverb in ("rm", "rmdir", "mkdir")
+                and bool(rel_parts)
+                and rel_parts[0] != "_sdlc"
+                and any((not any(ch in seg for ch in "*?[")) and seg in SAFE_EPHEMERAL_DIRS for seg in rel_parts)
+            )
+            if is_ephemeral_cleanup:
+                continue
+            role_err = check_role_write_restriction(role, rel_w, root=matched_root)
             if role_err:
                 hard_reasons.append(f"Shell 写入触犯角色边界（目标 `{rel_w}`：{role_err}）")
 
@@ -1952,9 +2109,39 @@ def main() -> None:
         emit_pre_tool_decision(host, allow=True)
         return
 
-    # Stay completely silent in workspaces without _sdlc/
+    # Stay silent in non-SDLC workspaces unless this is an uninitialized agent-hub managed role workspace (.role.{developer,ops,qa}.md)
     roots = find_all_sdlc_roots(payload)
     if not roots:
+        if role in ("developer", "ops", "qa"):
+            base_dir_uninit = get_base_dir(payload)
+            anchor_root, anchor_file = find_hub_anchor_root(base_dir_uninit)
+            if anchor_root:
+                _, args_uninit = extract_tool_invocation(payload)
+                cmd_uninit = args_uninit.get("CommandLine") or args_uninit.get("command") or args_uninit.get("cmd") or ""
+                if isinstance(cmd_uninit, str) and cmd_uninit.strip():
+                    san_uninit = expand_static_shell_vars(sanitize_cmd_for_pattern_scan(cmd_uninit))
+                    writes = extract_explicit_shell_write_targets_with_cwd_and_verbs(san_uninit, base_dir_uninit)
+                    norm_ar = anchor_root.replace("\\", "/").rstrip("/")
+                    for seg_cwd, wt_raw, wverb in writes:
+                        exp_wt = os.path.expanduser(wt_raw)
+                        abs_wt = os.path.abspath(exp_wt) if os.path.isabs(exp_wt) else os.path.abspath(os.path.join(seg_cwd or anchor_root, exp_wt))
+                        norm_wt = abs_wt.replace("\\", "/")
+                        if norm_wt == norm_ar or norm_wt.startswith(norm_ar + "/"):
+                            rel_uninit = strip_leading_dot_slash(norm_wt[len(norm_ar) :])
+                            rel_parts = [p for p in rel_uninit.split("/") if p]
+                            if wverb in ("rm", "rmdir", "mkdir") and any(s in SAFE_EPHEMERAL_DIRS for s in rel_parts):
+                                continue
+                            emit_pre_tool_decision(
+                                host,
+                                allow=False,
+                                reason=(
+                                    f"[gzdc-sdlc · 未初始化防抢跑门禁] 当前托管协作项目（检测到 `{anchor_file}`）尚未初始化 `_sdlc/` 目录，"
+                                    f"角色 `{role}` 严禁通过 Shell 直接写入工作区文件 `{rel_uninit or '.'}`。"
+                                    "请先交由 @Tech-Lead 执行 `gzdc-sdlc-init` 完成初始化与 Sprint 锁单（👉 交接：@Tech-Lead）。"
+                                ),
+                                hard_deny=True,
+                            )
+                            return
         emit_pre_tool_decision(host, allow=True)
         return
 

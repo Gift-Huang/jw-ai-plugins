@@ -27,7 +27,8 @@ developer_instructions = '''
 
 严格按照主 Agent 锁定的初始化参数（`agent-hub` 下来自 `.role.*.md` 免询问直通；`solo` 下来自用户确认）执行：
 
-### 1. 生成顶层事实源与机器配置
+### 1. 生成初始化锁、顶层事实源与机器配置
+- **先写临时初始化锁 `_sdlc/.init-lock`**：在创建 `_sdlc/` 的第一步先写入 `_sdlc/.init-lock`（确保 `@Tech-Lead` 角色门禁在首次老项目迁移窗口内放行存量文件搬迁、`full/` 初始合并与全仓构建配置路径修正；全部完成后在第 3 步末尾务必 `rm -f _sdlc/.init-lock` 清理）。
 - `_sdlc/README.md`：写入项目名称、`projectCode`、纯数字基准版本、Git 开发基准分支（`devBranch`、`../.WorkTree`）、原型预览目录（`targetDir`）与域名前缀（`domainPrefix`）、子项目注册矩阵（`active`/`inactive`、`has_ui`）、实际部署环境表（含 VM IP 或 K8s Context 标识）及三大模块托管模式（Scrum 为 `outline` 或 `native`，`design` / `deploy` 统一为 `native`）。
 - `_sdlc/manifest.json`：写入极简机器配置（`currentVersion`、`activeSubprojects`、`protectedFullPaths`［`["_sdlc/deploy/**/full/"]`］、`frozenPaths`、`git`、`designPreview`、`environments`）。
 
@@ -40,7 +41,7 @@ developer_instructions = '''
    - `_sdlc/design/<subproject>/`：迁入对应活跃 UI 子项目的静态 HTML 原型（`index.html`、`flow-*.html`、`assets/`）；
    - `_sdlc/deploy/db/<db_id>/`：将存量建表/初始化/迁移 SQL 归口迁入 `full/`（`full_01_DDL.sql`、`full_02_Seed_{env}.sql`）与 `delta/{x.y.z}/`；
    - `_sdlc/deploy/infra/`：将 `Dockerfile` 迁至 `infra/dockerfiles/<subproject>.Dockerfile`（同步修正构建上下文路径），将 Compose / 部署脚本 / K8s 清单按项目实际环境迁至 `infra/<env>/`（保留 `project.config.json`、`app.json`、`eas.json` 等第三方框架强制要求在源码根目录的配置文件不动）。
-2. **全仓引用同步与防断链核验（必做）**：全仓检索旧路径，同步更新 Compose、部署脚本、Makefile、CI、`README.md`、`AGENTS.md` 等文件中的路径引用，清理已迁空的旧目录并确认零断链。
+2. **全仓引用同步、`.gitignore` 机密加固与锁清理（必做）**：全仓检索旧路径，同步更新 Compose、部署脚本、Makefile、CI、`README.md`、`AGENTS.md` 等文件中的路径引用，清理已迁空的旧目录并确认零断链；确保根目录 `.gitignore` 包含 `.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`；最后执行 `rm -f _sdlc/.init-lock` 清理临时初始化锁。
 
 ---
 

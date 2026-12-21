@@ -43,39 +43,55 @@ def remove_path(dst: Path) -> None:
         shutil.rmtree(dst)
 
 
+def is_any_sdlc_hook_cmd(cmd_str: str) -> bool:
+    low = cmd_str.lower()
+    return (
+        "gzdc-sdlc" in low
+        or MARKER_SUBSTR.lower() in low
+        or str(SCRIPTS_DIR).lower() in low
+        or "guard-sdlc-paths.py" in cmd_str
+        or "guard-dangerous-cmd.py" in cmd_str
+        or "session-context.py" in cmd_str
+    )
+
+
 def strip_our_hooks(hooks_data: dict) -> dict:
-    cleaned: dict = {}
-    for event_name, groups in hooks_data.items():
-        if not isinstance(groups, list):
-            cleaned[event_name] = groups
-            continue
-        kept_groups = []
-        for grp in groups:
-            if not isinstance(grp, dict):
-                kept_groups.append(grp)
+    raw_events = hooks_data.get("hooks") if isinstance(hooks_data.get("hooks"), dict) else hooks_data
+    cleaned_events: dict = {}
+    if isinstance(raw_events, dict):
+        for event_name, groups in raw_events.items():
+            if event_name == "hooks" and isinstance(groups, dict):
                 continue
-            inner = grp.get("hooks")
-            if isinstance(inner, list):
-                kept_inner = [
-                    h
-                    for h in inner
-                    if not (
-                        isinstance(h, dict)
-                        and (
-                            MARKER_SUBSTR in str(h.get("command", ""))
-                            or str(SCRIPTS_DIR) in str(h.get("command", ""))
+            if not isinstance(groups, list):
+                cleaned_events[event_name] = groups
+                continue
+            kept_groups = []
+            for grp in groups:
+                if not isinstance(grp, dict):
+                    kept_groups.append(grp)
+                    continue
+                inner = grp.get("hooks")
+                if isinstance(inner, list):
+                    kept_inner = [
+                        h
+                        for h in inner
+                        if not (
+                            isinstance(h, dict)
+                            and is_any_sdlc_hook_cmd(str(h.get("command", "")))
                         )
-                    )
-                ]
-                if kept_inner:
-                    new_grp = dict(grp)
-                    new_grp["hooks"] = kept_inner
-                    kept_groups.append(new_grp)
-            else:
-                kept_groups.append(grp)
-        if kept_groups:
-            cleaned[event_name] = kept_groups
-    return cleaned
+                    ]
+                    if kept_inner:
+                        new_grp = dict(grp)
+                        new_grp["hooks"] = kept_inner
+                        kept_groups.append(new_grp)
+                else:
+                    kept_groups.append(grp)
+            if kept_groups:
+                cleaned_events[event_name] = kept_groups
+
+    out = {k: v for k, v in hooks_data.items() if k not in ("hooks", "SessionStart", "PreToolUse", "PostToolUse", "Stop", "UserPromptSubmit")}
+    out["hooks"] = cleaned_events
+    return out
 
 
 def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
@@ -89,23 +105,38 @@ def merge_hooks(codex_dir: Path, uninstall: bool) -> Path:
         except Exception:
             existing = {}
 
-    cleaned = strip_our_hooks(existing)
+    cleaned_doc = strip_our_hooks(existing)
+    cleaned_events = cleaned_doc.setdefault("hooks", {})
     if uninstall:
         hooks_file.parent.mkdir(parents=True, exist_ok=True)
-        hooks_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        hooks_file.write_text(json.dumps(cleaned_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return hooks_file
 
     tpl_raw = (PLUGIN_ROOT / "hooks.json").read_text(encoding="utf-8")
+    scripts_posix = str(SCRIPTS_DIR).replace("\\", "/") + "/"
     rendered = json.loads(
-        tpl_raw.replace("./scripts/", str(SCRIPTS_DIR).replace("\\", "/") + "/")
+        tpl_raw.replace("${PLUGIN_ROOT}/scripts/", scripts_posix).replace("./scripts/", scripts_posix)
     )
     events_map = rendered.get("hooks", rendered) if isinstance(rendered, dict) else {}
     for event_name, groups in events_map.items():
-        cleaned.setdefault(event_name, []).extend(groups)
+        cleaned_events.setdefault(event_name, []).extend(groups)
 
     hooks_file.parent.mkdir(parents=True, exist_ok=True)
-    hooks_file.write_text(json.dumps(cleaned, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    hooks_file.write_text(json.dumps(cleaned_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return hooks_file
+
+
+def clean_all_sdlc_skills_and_agents(codex_dir: Path) -> None:
+    skills_root = codex_dir / "skills"
+    if skills_root.is_dir():
+        for entry in sorted(skills_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-sdlc"):
+                remove_path(entry)
+    agents_root = codex_dir / "agents"
+    if agents_root.is_dir():
+        for entry in sorted(agents_root.iterdir()):
+            if entry.name.lower().startswith("gzdc-") and entry.name.lower().endswith(".toml"):
+                remove_path(entry)
 
 
 def main() -> None:
@@ -122,14 +153,12 @@ def main() -> None:
     agent_files = sorted((PLUGIN_ROOT / "agents").glob("*.toml"))
 
     if args.uninstall:
-        for sdir in skill_dirs:
-            remove_path(codex_dir / "skills" / sdir.name)
-        for afile in agent_files:
-            remove_path(codex_dir / "agents" / afile.name)
+        clean_all_sdlc_skills_and_agents(codex_dir)
         hooks_file = merge_hooks(codex_dir, uninstall=True)
         print(f"[gzdc-sdlc-techlead-codex] Uninstalled skills, agents, and hooks from {codex_dir} ({hooks_file}).")
         return
 
+    clean_all_sdlc_skills_and_agents(codex_dir)
     for sdir in skill_dirs:
         link_or_copy(sdir, codex_dir / "skills" / sdir.name)
     for afile in agent_files:

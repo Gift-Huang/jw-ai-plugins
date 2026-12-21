@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from typing import Optional
 
 SUPPORTED_HOSTS = ("antigravity", "claude", "codex", "qwen")
@@ -30,8 +31,15 @@ ROLE_ALIASES = {
 
 ACTIVE_SPRINT_FILE_RE = re.compile(r"^_sdlc/scrum/sprint\d+\.\d+\.\d+\.md$")
 ARCHIVE_LOCK_REL = "_sdlc/.archive-lock"
+INIT_LOCK_REL = "_sdlc/.init-lock"
+INIT_LOCK_MAX_AGE_SECS = 1800
+PRD_DEPLOY_LOCK_REL = ".agents/.prd-deploy-lock"
+PRD_DEPLOY_LOCK_MAX_AGE_SECS = 900
 WORKSPACE_CLI_CONFIG_PREFIXES = (".agents/", ".codex/", ".qwen/", ".claude/")
 WORKSPACE_CLI_CONFIG_EXACT = (".mcp.json", ".agents", ".codex", ".qwen", ".claude")
+MANAGED_CLI_MAIN_CONFIG_RE = re.compile(
+    r"^(?:\.mcp\.json|\.agents/mcp_config\.json|\.codex/config\.toml|\.qwen/settings\.json|\.claude/settings(?:\.local)?\.json)$"
+)
 TECHLEAD_EXTRA_ALLOWED_PREFIXES = (*WORKSPACE_CLI_CONFIG_PREFIXES, "doc/", "docs/")
 TECHLEAD_EXTRA_ALLOWED_EXACT = (
     ".gitignore",
@@ -43,7 +51,7 @@ TECHLEAD_ALLOWED_DOC_BASENAME_RE = re.compile(
     r"^(?:README(?:[._-][a-zA-Z0-9_-]+)?|CHANGELOG|AGENTS|CLAUDE)\.md$"
 )
 QA_ALLOWED_QA_PATH_RE = re.compile(
-    r"^(?:(?!_sdlc/)[a-zA-Z0-9._-]+/)?(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?$"
+    r"^(?:(?!_sdlc/)(?:[a-zA-Z0-9._-]+/)*)(?:(?:e2e|qa|tests/e2e|tests/qa|playwright|playwright-report|cypress|test-results|\.qa)(?:/.*)?|(?:playwright|cypress|vitest\.e2e)\.config\.[a-zA-Z0-9]+)$"
 )
 PROTECTED_ROLE_ANCHOR_RE = re.compile(r"^\.role\.[^/]+\.md$")
 PROTECTED_HOOK_TAMPER_RE = re.compile(
@@ -206,7 +214,39 @@ def strip_leading_dot_slash(path_str: str) -> str:
     return s.lstrip("/").rstrip("/")
 
 
-def check_role_write_restriction(role: str, rel_posix: str) -> str:
+def detect_hub_role_anchor(root_dir: str) -> str:
+    """Return the `.role.<role>.md` filename in `root_dir` (or empty string if not an agent-hub workspace)."""
+    if not root_dir or not os.path.isdir(root_dir):
+        return ""
+    try:
+        for fname in sorted(os.listdir(root_dir)):
+            if PROTECTED_ROLE_ANCHOR_RE.match(fname) and os.path.isfile(os.path.join(root_dir, fname)):
+                return fname
+    except Exception:
+        return ""
+    return ""
+
+
+def find_hub_anchor_root(start_path: str) -> tuple[str, str]:
+    """Walk up from `start_path` to locate `(anchor_root, anchor_filename)` when `.role.*.md` is present."""
+    if not start_path:
+        return "", ""
+    expanded = os.path.expanduser(start_path)
+    cur = os.path.abspath(expanded)
+    if not os.path.isdir(cur):
+        cur = os.path.dirname(cur)
+    while cur and os.path.isdir(cur):
+        anchor = detect_hub_role_anchor(cur)
+        if anchor:
+            return cur, anchor
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return "", ""
+
+
+def check_role_write_restriction(role: str, rel_posix: str, root: str = "") -> str:
     """Return a non-empty block reason if `role` is forbidden from writing `rel_posix` inside an _sdlc/ workspace."""
     if role == "solo":
         return ""
@@ -225,7 +265,26 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
             f"[gzdc-sdlc · 门禁防篡改保护] 当前角色 `{role}` 严禁修改安全门禁配置或插件脚本 `{clean}`。"
         )
 
+    if root and detect_hub_role_anchor(root) and MANAGED_CLI_MAIN_CONFIG_RE.match(clean):
+        return (
+            f"[gzdc-sdlc · 托管配置防篡改保护] 当前工作区由 `agent-hub` 统一托管（检测到角色锚点），"
+            f"角色 `{role}` 严禁在运行期自行修改宿主 CLI/MCP 主配置文件 `{clean}`（扩展与 MCP 统一由 Hub 管理台下发）。"
+        )
+
+    if clean == PRD_DEPLOY_LOCK_REL and role != "ops":
+        return (
+            f"[gzdc-sdlc · 生产部署锁保护] 当前角色 `{role}` 严禁创建或修改生产部署审批锁 `{clean}`（仅限 @Ops 在获人类 PO 显式批准后单次创建并立即清理）。"
+        )
+
     if role == "tech-lead":
+        if root and has_active_init_lock(root):
+            return ""
+        if root:
+            manifest = load_manifest(root)
+            if has_active_archive_lock(root, manifest) and any(
+                matches_sdlc_pattern(clean, pat) for pat in get_protected_full_patterns(manifest)
+            ):
+                return ""
         if (
             clean == "_sdlc"
             or clean.startswith("_sdlc/")
@@ -236,14 +295,14 @@ def check_role_write_restriction(role: str, rel_posix: str) -> str:
             return ""
         return (
             f"[gzdc-sdlc · TechLead 角色门禁] 当前角色为 @Tech-Lead（技术 Leader · 产品原型与技术方案设计），严禁直接修改业务源码或单元测试文件 `{clean}`"
-            "（仅允许维护 `_sdlc/` 治理契约与原型、`doc/` 架构文档、`README*.md` 及 MCP 配置）。"
+            "（仅允许维护 `_sdlc/` 治理契约与原型、`doc/` 架构文档、`README*.md` 及 MCP 配置；首次存量老项目迁移期间须先创建 `_sdlc/.init-lock`）。"
             "请将确定方案锁定至 `sprint{x.y.z}` 第 8 列「实施详情」后 `git push` 派单给 @Developer 执行。"
         )
 
     if role == "developer":
-        if clean in ("_sdlc/README.md", "_sdlc/manifest.json", ARCHIVE_LOCK_REL):
+        if clean in ("_sdlc/README.md", "_sdlc/manifest.json", ARCHIVE_LOCK_REL, INIT_LOCK_REL):
             return (
-                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目治理事实源、门禁配置或归档锁 `{clean}`"
+                f"[gzdc-sdlc · Developer 角色门禁] 当前角色为 @Developer（编码与自测），严禁篡改项目治理事实源、门禁配置或归档/初始化锁 `{clean}`"
                 "（版本基线、子项目矩阵与上线归档合流归属 @Tech-Lead 维护）。"
             )
         if clean == "_sdlc/design" or clean.startswith("_sdlc/design/"):
@@ -337,16 +396,60 @@ def find_all_sdlc_roots(payload: dict) -> list[str]:
     return roots
 
 
+def resolve_git_main_repo_from_worktree(repo_or_wt: str) -> str:
+    """If `repo_or_wt` is a linked `git worktree` (`.git` file pointing to `<main>/.git/worktrees/<id>`), return `<main>`."""
+    if not repo_or_wt:
+        return ""
+    dot_git = os.path.join(repo_or_wt, ".git")
+    if not os.path.isfile(dot_git):
+        return ""
+    try:
+        with open(dot_git, "r", encoding="utf-8") as gf:
+            first = gf.readline().strip()
+        if not first.lower().startswith("gitdir:"):
+            return ""
+        raw_gitdir = first.split(":", 1)[1].strip()
+        abs_gitdir = (
+            os.path.abspath(raw_gitdir)
+            if os.path.isabs(raw_gitdir)
+            else os.path.abspath(os.path.join(repo_or_wt, raw_gitdir))
+        )
+        norm = abs_gitdir.replace("\\", "/").rstrip("/")
+        marker = "/.git/worktrees/"
+        if marker in norm:
+            main_root = norm.split(marker, 1)[0]
+            if main_root and os.path.isdir(main_root):
+                return os.path.abspath(main_root)
+    except Exception:
+        return ""
+    return ""
+
+
 def get_configured_worktree_roots(
     roots: list[str], manifest_cache: Optional[dict[str, dict]] = None
 ) -> list[str]:
     """Return normalized POSIX absolute paths of configured (`git.worktreeRoot`) and default `.WorkTree` roots."""
     wt_roots: list[str] = []
-    norm_main_roots = [r.replace("\\", "/").rstrip("/") for r in roots if r]
-
+    expanded_roots: list[str] = []
     for r in roots:
         if not r:
             continue
+        if r not in expanded_roots:
+            expanded_roots.append(r)
+        linked_main = resolve_git_main_repo_from_worktree(r)
+        if linked_main and linked_main not in expanded_roots:
+            expanded_roots.append(linked_main)
+
+    norm_main_roots = [
+        r.replace("\\", "/").rstrip("/")
+        for r in expanded_roots
+        if not resolve_git_main_repo_from_worktree(r)
+    ] or [r.replace("\\", "/").rstrip("/") for r in expanded_roots]
+
+    for r in expanded_roots:
+        if not r:
+            continue
+        base_for_rel = resolve_git_main_repo_from_worktree(r) or r
         if manifest_cache is not None and r in manifest_cache:
             manifest = manifest_cache[r]
         else:
@@ -362,10 +465,11 @@ def get_configured_worktree_roots(
                 raw_candidates.append(custom_wt.strip())
 
         for raw_wt in raw_candidates:
+            exp_wt = os.path.expanduser(raw_wt)
             abs_wt = (
-                os.path.abspath(raw_wt)
-                if os.path.isabs(raw_wt)
-                else os.path.abspath(os.path.join(r, raw_wt))
+                os.path.abspath(exp_wt)
+                if os.path.isabs(exp_wt)
+                else os.path.abspath(os.path.join(base_for_rel, exp_wt))
             )
             wt_posix = abs_wt.replace("\\", "/").rstrip("/")
             if not wt_posix or wt_posix == "/":
@@ -411,12 +515,13 @@ def split_worktree_path(
 def resolve_target_root_and_rel(payload: dict, target_path: str) -> tuple[str, str, str]:
     """Resolve target_path into (sdlc_root, rel_posix, abs_target)."""
     base_dir = get_base_dir(payload)
-    if os.path.isabs(target_path):
-        abs_target = os.path.abspath(target_path)
+    expanded_target = os.path.expanduser(target_path)
+    if os.path.isabs(expanded_target):
+        abs_target = os.path.abspath(expanded_target)
     elif base_dir:
-        abs_target = os.path.abspath(os.path.join(base_dir, target_path))
+        abs_target = os.path.abspath(os.path.join(base_dir, expanded_target))
     else:
-        abs_target = os.path.abspath(target_path)
+        abs_target = os.path.abspath(expanded_target)
 
     root = walk_up_for_sdlc(abs_target)
     if root:
@@ -492,6 +597,43 @@ def has_active_archive_lock(root: str, manifest: dict) -> bool:
     if isinstance(cur_ver, str) and cur_ver.strip():
         return token == cur_ver.strip()
     return bool(re.match(r"^\d+\.\d+\.\d+$", token))
+
+
+def has_active_init_lock(root: str) -> bool:
+    """Check if `_sdlc/.init-lock` is valid for initial brownfield onboarding (anti-tamper: requires 0 prior commits of `_sdlc/manifest.json` and mtime <= 30m)."""
+    if not root:
+        return False
+    lock_path = os.path.join(root, "_sdlc", ".init-lock")
+    if not os.path.isfile(lock_path):
+        return False
+    try:
+        age = time.time() - os.path.getmtime(lock_path)
+        if age < -60 or age > INIT_LOCK_MAX_AGE_SECS:
+            return False
+    except Exception:
+        return False
+
+    # Anti-abuse guard: if inside a Git repo, `_sdlc/manifest.json` must NOT have any committed history yet.
+    ok_repo, is_wt = _run_git(root, ["rev-parse", "--is-inside-work-tree"])
+    if ok_repo and is_wt.lower() == "true":
+        ok_log, sha = _run_git(root, ["log", "-n", "1", "--format=%H", "--", "_sdlc/manifest.json"])
+        if ok_log and sha.strip():
+            return False
+    return True
+
+
+def has_active_prd_deploy_lock(root: str) -> bool:
+    """Check if `.agents/.prd-deploy-lock` exists and is fresh (<= 15m) after explicit human PO confirmation."""
+    if not root:
+        return False
+    lock_path = os.path.join(root, ".agents", ".prd-deploy-lock")
+    if not os.path.isfile(lock_path):
+        return False
+    try:
+        age = time.time() - os.path.getmtime(lock_path)
+        return -60 <= age <= PRD_DEPLOY_LOCK_MAX_AGE_SECS
+    except Exception:
+        return False
 
 
 @lru_cache(maxsize=128)

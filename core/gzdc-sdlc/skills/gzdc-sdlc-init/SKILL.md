@@ -68,9 +68,13 @@ description: >-
 3. **本地仅写 `_sdlc/scrum/_ref.md`**：严禁在本地 `_sdlc/scrum/` 双写 `README.md`、`backlog.md` 或 `sprint*.md`。
 
 ### 3.2 生成 `_sdlc/` 三域目录并统一迁入存量资产
+- **`.gitignore` 四端机密与锁文件保护（必做）**：检查项目根目录 `.gitignore`，一次性幂等补齐四端本地敏感配置与临时锁规则：`.agents/mcp_config.json`、`.mcp.json`、`.codex/config.toml`、`.qwen/settings.json`、`.role.*.md`、`_sdlc/.*-lock`、`.agents/.*-lock`。
 - **全新项目**：按 `resources/` 模板一次性生成极简三域目录树（`_sdlc/README.md`、`manifest.json`、`scrum/`、`design/<ui-subproject>/`、`deploy/db/<db_id>/{full,delta/{x.y.z}}/`［`db_id=none` 不建］、`deploy/infra/{dockerfiles,<env>}/`［仅建实际拥有的环境目录，不生成空 `.sql`/`.yaml`］）。
-- **已有老项目**：调用 **`gzdc-project-onboarder`** 的 **`apply` 模式**，将存量数据库脚本、Dockerfile / Compose / K8s 部署脚本及静态原型统一物理迁移收敛至 `_sdlc/` 标准目录（优先 `git mv` 保留历史），并全仓检索同步更新所有构建脚本、Compose、CI 与文档中的路径引用。
-- **Git 提交推送（当 `git.enabled: true` 且存在 `origin` 时，尤其 `agent-hub` `@Tech-Lead` 必做）**：在 `<devBranch>` 提交本次 `_sdlc/` 初始化与迁移变更并执行 `git push -u origin <devBranch>`，确保下游 `@Developer` / `@Ops` / `@QA` 机器拉取同步。
+- **已有老项目（通过 `_sdlc/.init-lock` 一次性解锁迁移门禁）**：
+  1. 在开始创建 `_sdlc/` 或调用 **`gzdc-project-onboarder`** 的 **`apply` 模式**前，先创建临时初始化锁 **`_sdlc/.init-lock`**（该锁仅在首次接入、Git 尚无 `_sdlc/manifest.json` 历史提交时有效，用于在迁移窗口内允许 `@Tech-Lead` 移动存量文件、合并初始 `full/` 基线并批量修正 `Makefile` / CI / 脚本中的路径引用）；
+  2. 将存量数据库脚本、Dockerfile / Compose / K8s 部署脚本及静态原型统一物理迁移收敛至 `_sdlc/` 标准目录（优先 `git mv` 保留历史），并全仓检索同步更新所有构建脚本、Compose、CI 与文档中的路径引用；
+  3. **提交前清理锁文件**：迁移与路径核验全部完成后，**立即删除 `_sdlc/.init-lock`**（`rm -f _sdlc/.init-lock`，严禁将锁文件提交入库）。
+- **Git 提交推送（当 `git.enabled: true` 且存在 `origin` 时，尤其 `agent-hub` `@Tech-Lead` 必做）**：确认 `_sdlc/.init-lock` 已删除后，在 `<devBranch>` 提交本次 `_sdlc/` 初始化与迁移变更并执行 `git push -u origin <devBranch>`，确保下游 `@Developer` / `@Ops` / `@QA` 机器拉取同步。
 
 ### 3.3 向用户输出初始化完成摘要（含存量迁移必报清单）
 1. 简要汇总已生效的项目短码、基准版本、`devBranch`、部署环境、Scrum 入口（Outline 直达链接或本地路径）及原型预览地址前缀。
