@@ -21,7 +21,7 @@
 
 ## 二、项目 `_sdlc/` 统一三域目录结构
 
-启用插件后（支持全新项目初始化，或存量老项目选择物理迁移 `migrate` / 原位引用 `_ref.md`），项目根目录仅维护以下极简三域结构：
+启用插件后（支持全新项目初始化，或存量老项目自动盘点并将存量 SQL/部署脚本/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub` `.role.*.md` 环境支持 100% 零询问自动初始化），项目根目录仅维护以下极简三域结构：
 
 ```text
 ../.WorkTree/<project-root-name>/<TaskID>/   # [启用 Git 时] 项目同级 Task 隔离开发 worktree（合并回 {x.y.z} 分支后即刻删除）
@@ -57,7 +57,7 @@
 
 | 研发动作 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
 | :--- | :--- | :--- | :--- |
-| **项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点仓库与 Git 分支状态，向你确认是否启用 Git 与开发分支 `devBranch`、本机 Web Server 目录与域名前缀、实际环境（如 `dev+prd` 或 `uat+prd`）及对应 IP、短码、子项目、Scrum 后端与老项目接入模式后生成 `_sdlc/`。 |
+| **项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 自动扫描代码识别子项目、`has_ui`、数据库与 `AGENTS.md` 冻结目录；`agent-hub`（`.role.*.md`）环境 **100% 零询问自动初始化**，个人 `solo` 模式仅一次确认未指定的 `devBranch`、短码、原型预览本机目录与域名前缀、实际环境与 IP、Scrum 后端；老项目存量 SQL/部署/原型统一迁入 `_sdlc/`、同步全仓引用并汇报 `原路径 -> _sdlc 新路径` 清单。 |
 | **产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计退款管理页的交互原型（命中复杂拓扑时附流程图）` | 先补齐完整存量基线再叠加增量 `index.html`，自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给 PO（原功能改动或增加 CRUD 告知预览网址后直接往下，**新页面**/大改版/复杂 `flow-*.html` 等用户确认）。 |
 | **全量预检方案与锁死实施详情派单** | `/gzdc-sdlc-scrum` | `PO 要求开始开发当前 sprint，请检查全部 tasks 的实施详情并派单` | 从 `devBranch` 切出/同步 `{x.y.z}` 分支，全量检查 `sprint{x.y.z}` 全部 Tasks 是否已有「实施详情」；对他人后续补录尚无「实施详情」的 Task 先与 PO 确认原型与技术细节，全部锁死（置为 `⚪ 待开始`）后 `git push` 派单。 |
 | **本地 Scrum 迁至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline` | 配置 git-ignored MCP 凭证，将本地 Scrum 页面全量无损迁入 Outline 并切换为 `_ref.md`。 |

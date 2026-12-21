@@ -4,167 +4,151 @@
 [![Version: 2.3.1](https://img.shields.io/badge/Version-2.3.1-0F766E.svg)](./CHANGELOG.md)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 
-一套同时适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大 AI 编程工具的极简研发全生命周期治理（SDLC）AI 插件。
+**让 AI 像正规研发团队一样做项目，而不是在聊天框里“盲猜乱改”。**
+
+`GZDC SDLC` 是一套开源、极简、零第三方依赖的 **AI 研发全生命周期治理插件**，原生适配 **Google Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 与 **Qwen Code (`qwen`)** 四大主流 AI 编程工具。
+
+[核心卖点](#一解决了什么问题做到了什么) · [研发闭环](#二它是怎么工作的极简三件事) · [单人 vs 多 AI 组团](#三两种使用模式个人单兵-vs-多-ai-组团) · [30 秒安装](#四30-秒一键安装个人全栈版) · [3 分钟上手](#五3-分钟快速上手说人话就能跑) · [技术细节文档](#六技术细节与进阶文档)
 
 ---
 
-## 一、这个插件主要做什么？
+## 一、解决了什么问题？做到了什么？
 
-在 AI 辅助编程中，需求散落在聊天记录里、UI 没确认就盲写前端代码、数据库与生产部署脚本缺少增量基线，是最容易导致返工与线上事故的三大痛点。
+用 AI 写小 Demo 很爽，但一进**真实工程或持续迭代的老项目**，往往容易翻车。`GZDC SDLC` 专门解决 AI 编程落地中最痛的 **4 个工程难题**：
 
-**`GZDC SDLC` 为你的 AI 编程工具统一了「产品原型、迭代管理、部署管理」三大核心交付标准**，同时砍掉一切冗余的形式主义文档（不在 `_sdlc/` 建立多余的架构图、部署说明或报告目录）：
+| 没有它时，AI 写项目的常见痛点 | 用上 `GZDC SDLC` 后，直接做到了什么 |
+| :--- | :--- |
+| **1. 需求散在聊天里，边猜边写越改越乱**<br/>几轮对话后上下文丢失，改东坏西，写一半还不停弹窗反问打断思路。 | **先锁任务契约，再一口气自动写完**<br/>改代码前先把任务方案对齐落盘（支持本地 Markdown 或 [Outline](https://github.com/outline/outline) 知识库）；确认后 AI 在独立 Git Worktree 中按任务自动隔离开发、自测并合并清理，**写码途中零打断**。 |
+| **2. 前端界面没对清，盲写几千行全返工**<br/>还没看清页面长什么样，AI 就直接生成一堆前端业务代码，跑起来发现不对只能推翻重来。 | **纯 HTML 交互原型先行，看得见再动手**<br/>改界面先生成浏览器双击直开的完整 HTML 交互原型（支持自动同步到本机 Web 目录生成预览链接）；**既有页小改直接往下写不啰嗦，新页面/大改版等你点头再编码**。 |
+| **3. 忘写增量 SQL、误改生产配置导致炸库**<br/>改了代码却漏写数据库迁移脚本，或者没核查生产存量数据就直接跑脚本覆盖线上。 | **数据库与多环境部署“基线 + 增量”双轨演进**<br/>已上线生产基线（`full/`）研发期物理禁改，本版改动统一归口增量目录（`delta/`）；**部署前自动对比目标库真实存量数据**，正式上线后一键合流归档并打 Git Tag。 |
+| **4. 靠提示词拦不住删库、越权与“裁判自己改代码”**<br/>叮嘱 AI“别删库、别动废弃老目录”经常失效；多 AI 协作时测试员测出 Bug 自己下场乱改源码。 | **代码级安全硬门禁 + 多 AI 物理分权**<br/>内置零依赖 Python Hook，物理拦截高危删库/强推、触碰冻结目录与篡改生产基线；同时提供 **单人全栈版** 与 **4 角色物理隔离团队版**（架构、开发、运维、测试各司其职）。 |
 
-1. **统一迭代管理标准（Task-First 敏捷闭环 + 4 态精准分类）**：
-   - 规定改代码前必须先在当前迭代（`sprint{x.y.z}`，固定 8 列）按 **`✨ 需求` / `🐛 缺陷` / `🔧 优化` / `🛡️ 安全`**（网络安全/业务安全）落盘条目，并按对应类型模板锁死无歧义的第 8 列「实施详情」（支持本地 Markdown 或团队 [Outline](https://github.com/outline/outline) 云端知识库双后端）；方案一旦确认，AI 可按依赖顺序一气呵成完成整 Sprint 连续开发，写码途中零打断。
-2. **统一产品原型标准（完整基线纯 HTML 离线直开 + 分级确认 + 流程图默认免出）**：
-   - 涉及界面变更时，AI 先在完整存量功能基线上叠加更新 100% 兼容浏览器 `file://` 本地双击直开的单文件交互原型（`index.html`，杜绝局部碎片原型）；**既有页面上的明确局部小改更新原型后直接进入开发免打断，仅新功能/新页面/大幅改版/复杂流程图或交互留白时请用户预览拍板**；独立流程图（`flow-*.html`）按通用拓扑复杂度实行**默认免出**，仅高复杂度非线性/异步拓扑按需产出并在对应功能局部容器内就近挂载与原位回跳。
-3. **统一部署管理标准（DB 与分环境 Infra 双轨基线）**：
-   - 将数据库脚本（`01_DDL` / `02_Seed` / `03_Data`）与容器/K8s 基础设施按环境规范归口为 `full/`（已上线生产基线）与 `delta/{x.y.z}/`（当前迭代增量）双轨演进，上线后一键合流归档。
-4. **内置硬门禁与非启用项目零打扰**：
-   - **普通项目零干扰**：全局安装后，在没有 `_sdlc/` 目录的项目中自动静默待命，绝不影响日常随意提问与写码。
-   - **底层安全拦截**：自动保护 `inactive` 冻结子项目（禁止偷读与修改）、禁止研发期误改 `full/` 生产基线、防止 `_ref.md` 外部引用目录双写，并自动拦截 `rm -rf`、`DROP`、`TRUNCATE`、`kubectl delete`、`git push --force` 等高危命令。
+### 为什么它用起来不笨重？（4 个体验亮点）
 
----
-
-## 二、适用情景选择
-
-- **情景 1：个人使用 AI 工具做软件开发（默认推荐 · 本页介绍此模式）**
-  1 名开发者配合 1 个全能 AI 工具包办需求对齐、原型设计、编码、增量部署脚本、自测与发版归档，直接阅读下文并安装四端全栈版插件（`gzdc-sdlc-antigravity` / `claude` / `codex` / `qwen`）即可。
-- **情景 2：多 AI 角色组团协同开发（`1 Human PO + 4 Agents` 角色隔离模式）**
-  如果你需要组建 `@Tech-Lead`（技术 Leader：产品原型与技术方案设计）、`@Developer`（实现自测）、`@Ops`（存量数据核查与多环境部署）、`@QA`（独立审查、实测/Smoke Test 与 Sprint 缺陷建单）多个 AI 机器人组团分工、运动员/裁判员物理隔离并串行 `git pull / push` 接力开发，请点击查阅专门指南 👉 **[《多 AI 角色组团协同开发指南（角色专用插件与安装）》](./README_TEAM.md)**。
+- **极简零形式主义**：只管研发真正落地的 **3 件事（迭代任务、HTML 原型、部署脚本）**，绝不在仓库里生成八股文架构说明或长篇验收报告（QA 测出问题直接在当期迭代建 `🐛 缺陷` 单闭环）。
+- **普通项目 0 打扰**：全局安装后，**只有在启用了 `_sdlc/` 的项目中才激活**；日常随便打开其他仓库写脚本、问问题，插件 100% 静默隐身。
+- **老项目一句话无感接入**：自动扫描代码识别子项目与数据库，自动将散落的存量 SQL、部署脚本与原型归口迁入 `_sdlc/`、同步更新全仓引用，并清晰汇报每一处 `原路径 -> _sdlc 新路径`。
+- **四大 AI 工具一套标准通吃**：无论你习惯用 Antigravity、Claude Code、Codex 还是 Qwen Code（甚至不同团队角色混搭不同工具），工作流与安全门禁 100% 一致。
 
 ---
 
-## 三、具体会在项目中发生什么？（`_sdlc/` 目录结构）
+## 二、它是怎么工作的？（极简三件事）
 
-当你对某个新项目或存量老项目启用本插件后，AI 会在先向你询问确认基础信息的前提下，在项目根目录建立并持续维护如下极简 **`_sdlc/`** 目录（老项目也支持不搬动原文件、仅通过 `_ref.md` 原位引用接入）：
+启用插件后，AI 只会在你的项目根目录维护一个清爽的 **`_sdlc/`** 目录，把全流程串成闭环：
 
-```text
-../.WorkTree/<你的项目目录名>/<TaskID>/      # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
-<你的项目根目录>/
-└── _sdlc/
-    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与IP清单、托管模式
-    ├── manifest.json                        # 【机器门禁配置】极简配置（基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git / designPreview / environments）
-    │
-    ├── scrum/                               # 1. 迭代管理（本地模式结构如下；若选 Outline 云端模式则仅放一个 _ref.md）
-    │   ├── README.md                        #    迭代路线图总表（对应 Outline「迭代管理」）
-    │   ├── backlog.md                       #    未排期需求池 ({短码}-BL-0001)
-    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，固定 8 列含 4 态类型，任务 ID 终身锁定）
-    │   └── completed/                       #    已上线历史迭代归档
-    │
-    ├── design/                              # 2. 产品原型与流程图（100% 兼容 file:// 本地双击直开，零后端依赖）
-    │   └── <前端子项目>/
-    │       ├── index.html                   #    完整功能基线 + 增量静态交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
-    │       └── flow-checkout.html           #    （默认免出，高复杂拓扑按需）业务流程图 HTML（原位返回 ./index.html#checkout）
-    │
-    └── deploy/                              # 3. 部署管理（仅分 db 数据脚本 + infra 基础设施两块）
-        ├── db/<db_id>/                      #    默认 main/（无数据库项目设为 none 不建此目录）
-        │   ├── full/                        #    已上线生产全量基线（full_01_DDL.sql + full_02_Seed_{env}.sql，研发期禁改）
-        │   └── delta/0.1.0/                 #    本迭代增量脚本（01_DDL / 通用或分环境 02_Seed / 03_Data）
-        └── infra/
-            ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
-            ├── local/                       #    （按需）本地开发联调编排（如 docker-compose.yml）
-            ├── dev/                         #    （按实际拥有环境建，不一定有全套）开发环境部署脚本与配置
-            ├── test/                        #    （按需）测试环境部署脚本与配置
-            ├── uat/                         #    （按需）UAT 验收环境部署脚本与配置
-            └── prd/                         #    生产环境部署配置（如 K8s 清单，按需启用 full/ + delta/{x.y.z}/ 双轨）
+```mermaid
+flowchart LR
+    A["1. 对齐需求与原型<br/>_sdlc/scrum & design"] --> B["2. Worktree 隔离编码<br/>自动写代码 + 单测 + 增量 SQL"]
+    B --> C["3. 存量数据核查与部署<br/>_sdlc/deploy (Dev/Test/UAT/Prd)"]
+    C --> D["4. 审查实测与缺陷闭环<br/>零废话报告 · Bug 直落迭代单"]
+    D --> E["5. 上线一键归档<br/>增量合流基线 + Git 合分支打 Tag"]
 ```
 
----
+`_sdlc/` 内部只包含以下三块核心资产：
 
-## 四、具体怎样用？（支持「使用命令」与「AI 聊天」两种方式）
+```text
+<你的项目根目录>/_sdlc/
+├── README.md & manifest.json    # 项目画像、Git 开发分支、原型预览域名、环境 IP 与安全门禁配置
+├── scrum/                       # 1. 迭代管理：需求池、当前迭代任务表与历史归档（或连接 Outline 云端知识库）
+├── design/                      # 2. 产品原型：双击直开的纯 HTML 完整交互原型（高复杂流程按需附流程图）
+└── deploy/                      # 3. 部署管理：数据库脚本 (db) + 多环境容器/K8s 部署脚本 (infra)，分 full 基线与 delta 增量
+```
 
-安装插件后，你可以直接用**自然语言跟 AI 聊天**（AI 会按需自动匹配对应技能与子智能体），也可以**输入命令显式触发**。
-
-> **四端命令写法对照**（以 `gzdc-sdlc-init` 为例）：
-> - **Antigravity**：`/gzdc-sdlc-init`
-> - **Claude Code**：`/gzdc-sdlc-claude:gzdc-sdlc-init`
-> - **OpenAI Codex**：`$gzdc-sdlc-init`
-> - **Qwen Code**：`/gzdc-sdlc-init`
-
-| 研发阶段 | 使用命令（显式调用） | AI 聊天（自然语言对话示例） | AI 会自动执行什么？ |
-| :--- | :--- | :--- | :--- |
-| **1. 项目初始化 / 老项目接入** | `/gzdc-sdlc-init` | `按 gzdc-sdlc 规范初始化或接入当前项目的 _sdlc 目录` | 只读盘点代码库与本地 Git 分支（老项目自动唤起 `gzdc-project-onboarder`），向你确认是否启用 Git 及选定开发分支 `devBranch`、项目短码、子项目、本机 Web Server 目录与域名前缀、实际环境（如 `dev+prd` 或 `uat+prd`）及对应 IP 地址、Scrum 选本地或 Outline、老资产接入模式，确认后落盘 `_sdlc/`。 |
-| **2. 产品原型与按需流程图先行** | `/gzdc-sdlc-design` | `帮我先设计后台退款管理页的交互原型（命中高复杂拓扑时附流程图）` | 在 `_sdlc/design/<子项目>/` 先补齐完整存量基线再叠加增量 `index.html`（`file://` 直开），自动覆盖拷贝至本机 Web Server 目录并拼接域名前缀预览网址发给用户（既有页明确小改告知网址直通，新功能/新页/大幅改版等用户确认）；高复杂拓扑按需生成就近挂载且原位回跳的 `flow-*.html` 并回填至 Sprint 条目。 |
-| **3. 录入条目与 `.WorkTree` 单任务开发** | `/gzdc-sdlc-scrum 帮我加个按手机号导出订单的功能` | `帮我添加并实现一个按手机号导出订单的功能` | 从开发分支切出 `{x.y.z}` 版本分支，按 `✨ 需求 / 🐛 缺陷 / 🔧 优化 / 🛡️ 安全` 在 `sprint{x.y.z}` 锁死第 8 列「实施详情」，在项目同级 `../.WorkTree` 建该 Task 的 worktree 完成开发自测，合并回本地 `{x.y.z}` 分支后自动删除 worktree。 |
-| **4. 整 Sprint `.WorkTree` 连续自治开发** | `/gzdc-sdlc-scrum 开始开发当前 sprint` | `开始把当前 sprint 里的所有待办任务开发完` | 全量预检补齐未决「实施详情」与 UI 原型；敲定后从开发分支切出 `{x.y.z}`，按依赖顺序为各 Task 在 `../.WorkTree` 隔离开发、逐个合并回本地 `{x.y.z}` 并清理 worktree，途中零追问。 |
-| **5. 数据库与部署配置变更** | `/gzdc-sdlc-db`<br/>`/gzdc-sdlc-infra` | `给订单表加个退款状态字段，并更新本地 docker-compose` | 严格保护生产 `full/` 基线不被误改，在 `deploy/db/<db_id>/delta/{x.y.z}/` 与 `deploy/infra/<env>/` 下按规范维护增量 SQL 与环境配置。 |
-| **6. 本地 Scrum 迁移至 Outline** | `/gzdc-sdlc-migrate-outline` | `把当前项目本地的 _sdlc/scrum 迁移到 Outline 知识库` | 自动配置本地 git-ignored MCP 凭证，将本地 `scrum/` 全部页面与历史归档无损迁入 Outline，核验一致后切换为 `_sdlc/scrum/_ref.md` 云端模式。 |
-| **7. 存量数据核查与多环境部署** | `/gzdc-sdlc-ops` | `检查当前版本 DB 改动对目标库真实存量数据的影响，并部署到 Dev（或 UAT / Prd）` | 先对比 `delta/{x.y.z}/` 与目标库真实存量数据（需补 `03_Data` 则回 `.WorkTree` 更新），`local / dev / uat` 免确认自动部署，`prd` 经用户确认后执行。 |
-| **8. 提交前审计、实测/冒烟与缺陷闭环** | `@gzdc-deliverable-auditor`<br/>`/gzdc-sdlc-qa` | `对当前已部署任务执行独立 git diff 审查与实测（或对 UAT/Prd 做 Smoke Test）` | 只读核查 `_sdlc/` 三域完整性与 `git diff`；不出冗余报告，无问题置为 `✅ 通过`，发现问题直接在 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重置原任务 `❌ 未通过`，小问题置 `✅ 通过`）并闭环修复。 |
-| **9. 发版把关与上线归档合流** | `/gzdc-sdlc-archive` *(守门核验：`@gzdc-release-gatekeeper`)* | - 发版前：`帮我做一下当前版本的发版前把关`<br/>- 上线后：`当前版本已正式上线，请执行发版收口归档` | 发版前输出 `GO / NO-GO` 清单（确保全量上线条目均为 `✅ 通过` 且无 `❌ 未通过`）；确认上线后自动完成：① `delta/` 合流进 `full/` → ② 迁出延期任务并归档当前 Sprint → ③ 开启下一版本 `sprint{next}` → ④（启用 Git 时）将 `{x.y.z}` 合并回 `devBranch`、打 `{x.y.z}` Tag、推送远端开发分支并删除本地 `{x.y.z}` 分支。 |
-
-> 想深入了解内部 8 条核心铁律、9 个 Skills、3 个专职 Subagents 与 4 个 Hook 脚本的设计细节，可查阅各平台目录下的全景文档：
-> [Antigravity 全景文档](./gzdc-sdlc-antigravity/_doc/README.md) · [Claude Code 全景文档](./gzdc-sdlc-claude/_doc/README.md) · [OpenAI Codex 全景文档](./gzdc-sdlc-codex/_doc/README.md) · [Qwen Code 全景文档](./gzdc-sdlc-qwen/_doc/README.md)
+> 📖 想看 `_sdlc/` 完整目录树、`manifest.json` 字段、7 态任务流转、Git `.WorkTree` 隔离机制及老项目自动迁入细则？请点击查看 👉 **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)**
 
 ---
 
-## 五、怎样安装？（个人全栈版 · 支持 GitHub 与 Gitee 双源）
+## 三、两种使用模式（个人单兵 vs 多 AI 组团）
 
-> **前置环境**：本机已安装 **Python 3.9+**（安全门禁脚本仅使用 Python 标准库，零第三方依赖）。
-> *(多 AI 角色组团专用插件的安装方式请见 **[`README_TEAM.md`](./README_TEAM.md)**。)*
+根据你的工作方式二选一即可：
 
-根据你正在使用的 AI 工具与网络环境，复制对应的一条终端命令执行即可完成全局安装：
+- **模式 1：个人全栈开发（`1 人 + 1 个 AI` · 默认推荐）**
+  你自己配合一个 AI 工具包办需求对齐、HTML 原型、编码自测、数据库存量核查、环境部署与发版归档。直接按下方第 4 节安装**个人全栈版**（`gzdc-sdlc-antigravity / claude / codex / qwen`）即可。
+- **模式 2：多 AI 角色组团协同（`1 人类 PO + 4 专职 AI` · 物理防越权）**
+  适合在飞书 / 企微群或多台服务器中组建 AI 研发团队：**`@Tech-Lead`**（产品原型与技术方案设计）、**`@Developer`**（编码与自测）、**`@Ops`**（存量数据核查与多环境只读部署）、**`@QA`**（独立代码审查、实测/冒烟与缺陷建单）。每个角色安装专属裁剪插件，由底层 Hook 物理隔离权限（裁判绝不能下场改代码；配合 `agent-hub` 更支持 **100% 零询问自动初始化**）。
+  👉 团队组团架构与 16 个角色专用插件安装请看：**[《多 AI 角色组团协同开发指南》](./README_TEAM.md)**
+
+---
+
+## 四、30 秒一键安装（个人全栈版）
+
+> **前置要求**：本机已安装 **Python 3.9+**（安全门禁脚本仅使用 Python 标准库，零第三方依赖）。支持 **GitHub** 与 **Gitee 国内镜像** 双源一键安装。
 
 ### 1. Google Antigravity（[`gzdc-sdlc-antigravity`](./gzdc-sdlc-antigravity/README.md)）
 
-- **从 GitHub 安装**：
-  ```bash
-  agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
-  ```
-- **从 Gitee（国内镜像）安装** *(注：`agy plugin install <URL>` 目前官方仅支持 `github.com` 域名，Gitee 源请用以下单行命令，安装后自动清理临时目录)*：
-  ```bash
-  git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
-  ```
-- **日常管理**：`agy plugin list`（查看） · `agy plugin disable/enable gzdc-sdlc-antigravity`（停用/启用） · `agy plugin uninstall gzdc-sdlc-antigravity`（卸载）
+```bash
+# 从 GitHub 安装
+agy plugin install https://github.com/jackyaiwu/jw-ai-plugins/tree/main/gzdc-sdlc-antigravity
 
----
+# 或从 Gitee（国内镜像）安装
+git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && agy plugin install /tmp/jw-ai-plugins/gzdc-sdlc-antigravity && rm -rf /tmp/jw-ai-plugins
+```
 
 ### 2. Claude Code（[`gzdc-sdlc-claude`](./gzdc-sdlc-claude/README.md)）
 
-- **从 GitHub 安装**：
-  ```bash
-  claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
-  ```
-- **从 Gitee（国内镜像）安装**：
-  ```bash
-  claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
-  ```
-  *(若已在 Claude Code 交互界面内，也可依次输入 `/plugin marketplace add <上方源地址>` 与 `/plugin install gzdc-sdlc-claude@jw-ai-plugins`。)*
-- **日常管理**：`claude plugin list`（查看） · `claude plugin uninstall gzdc-sdlc-claude`（卸载）
+```bash
+# 从 GitHub 安装
+claude plugin marketplace add jackyaiwu/jw-ai-plugins && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
 
----
+# 或从 Gitee（国内镜像）安装
+claude plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && claude plugin install gzdc-sdlc-claude@jw-ai-plugins
+```
 
 ### 3. OpenAI Codex（[`gzdc-sdlc-codex`](./gzdc-sdlc-codex/README.md)）
 
-- **从 GitHub 安装**：
-  ```bash
-  codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
-  ```
-- **从 Gitee（国内镜像）安装**：
-  ```bash
-  codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
-  ```
-- **日常管理**：`codex plugin list`（查看） · `codex plugin marketplace upgrade`（更新） · `codex plugin remove gzdc-sdlc-codex@jw-ai-plugins`（卸载）
+```bash
+# 从 GitHub 安装
+codex plugin marketplace add jackyaiwu/jw-ai-plugins && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
 
----
+# 或从 Gitee（国内镜像）安装
+codex plugin marketplace add https://gitee.com/jackyaiwu/jw-ai-plugins.git && codex plugin add gzdc-sdlc-codex@jw-ai-plugins
+```
 
 ### 4. Qwen Code（[`gzdc-sdlc-qwen`](./gzdc-sdlc-qwen/README.md)）
 
-- **从 GitHub 安装**：
-  ```bash
-  git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
-  ```
-- **从 Gitee（国内镜像）安装**：
-  ```bash
-  git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
-  ```
-- **日常管理**：交互界面内输入 `/extensions`（查看管理） · `qwen extensions disable/enable gzdc-sdlc-qwen`（停用/启用） · `qwen extensions uninstall gzdc-sdlc-qwen`（卸载）
+```bash
+# 从 GitHub 安装
+git clone --depth 1 https://github.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
+
+# 或从 Gitee（国内镜像）安装
+git clone --depth 1 https://gitee.com/jackyaiwu/jw-ai-plugins.git /tmp/jw-ai-plugins && qwen extensions install /tmp/jw-ai-plugins/gzdc-sdlc-qwen && rm -rf /tmp/jw-ai-plugins
+```
+
+*(各工具日常查看、停用与卸载命令请见对应子目录 README 或 [《命令大全与架构详解》](./docs/commands-and-architecture.md)。)*
 
 ---
 
-## 开源协议与维护指引
+## 五、3 分钟快速上手（说人话就能跑）
 
-- 本项目基于 [MIT License](./LICENSE) 开源。
-- 多 AI 角色组团协同方案与角色专用插件安装请查阅 [README_TEAM.md](./README_TEAM.md)。
-- 参与插件开发、构建产物或运行单元测试，请查阅 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+安装后打开你的项目，**直接用大白话跟 AI 聊天**即可自动触发对应流程，也可以输入命令显式调用（Antigravity / Qwen 用 `/命令`，Codex 用 `$命令`，Claude Code 用 `/gzdc-sdlc-claude:命令`）：
+
+| 你想做什么 | 直接跟 AI 这样说（或输入命令） | AI 会帮你完成什么 |
+| :--- | :--- | :--- |
+| **1. 新项目启用 / 老项目接入** | `按 gzdc-sdlc 规范初始化当前项目`<br/>*(命令：`/gzdc-sdlc-init`)* | 自动扫描代码识别子项目与数据库，一次确认 Git 开发分支、原型预览目录与域名、实际部署环境及 IP、Scrum 存放方式后建好 `_sdlc/`（老项目存量 SQL/部署脚本自动迁入并汇报迁移路径对照表）。 |
+| **2. 画界面交互原型** | `帮我先设计退款管理页的交互原型`<br/>*(命令：`/gzdc-sdlc-design`)* | 自动补齐完整页面基线并生成离线直开的 `index.html`，同步到本机 Web 目录直接发你预览链接（既有页面小改发链接后直接往下写，新页面/大改版等你确认）。 |
+| **3. 开发新功能或跑完整个迭代** | `帮我加个按手机号导出订单的功能` 或 `开始把当前 sprint 的任务开发完`<br/>*(命令：`/gzdc-sdlc-scrum`)* | 先预检并锁死任务实施方案，切出版本分支，在同级 `.WorkTree` 中按任务隔离写完代码、单测及增量 SQL/部署配置，自动合并并清理临时工作树。 |
+| **4. 核查存量数据并部署环境** | `检查 DB 改动对存量数据的影响并部署到 Dev（或 UAT / Prd）`<br/>*(命令：`/gzdc-sdlc-ops`)* | 先对比增量 SQL 与目标库真实存量数据防炸库；`local / dev / test / uat` 自动部署，`prd` 生产环境经你确认后执行。 |
+| **5. 代码审查、实测与修 Bug** | `对当前已部署任务做代码审查与实测（或做 Smoke Test）`<br/>*(命令：`/gzdc-sdlc-qa`)* | 独立审查 `git diff` 并实测功能与安全；不出废话报告，通过标 `✅ 通过`，发现问题直接在迭代单里建 `🐛 缺陷` 任务并闭环修完。 |
+| **6. 正式上线后归档发版** | `当前版本已正式上线，请执行发版收口归档`<br/>*(命令：`/gzdc-sdlc-archive`)* | 自动把增量 SQL/配置合流进 `full/` 生产基线、归档当前迭代、开启下一版本，并将版本分支合并回开发分支、打版本 Tag 推送远端。 |
+
+*(附加实用命令：本地迭代任务想一键搬上团队 Outline 云端知识库？直接说 `把本地 _sdlc/scrum 迁移到 Outline` 或输入 `/gzdc-sdlc-migrate-outline` 即可。)*
+
+---
+
+## 六、技术细节与进阶文档
+
+为了保持主页清爽易读，所有底层设计规范、命令参考与多智能体架构细节均整理在以下独立文档中，按需点击查阅：
+
+| 文档专页 | 适合谁看 / 包含哪些内容 |
+| :--- | :--- |
+| **[《`_sdlc/` 极简三域规范与全流程机制详解》](./docs/sdlc-directory-and-workflow.md)** | `_sdlc/` 完整目录树、`manifest.json` 配置、老项目自动迁入机制、Scrum 8 列 4 类 7 态规则、Git `.WorkTree` 隔离机制、HTML 原型分级确认与 DB/Infra 双轨合流细则。 |
+| **[《命令大全、四层架构与 Python Hook 安全门禁详解》](./docs/commands-and-architecture.md)** | 四大平台命令前缀对照、全部 **9 个 Skills + 3 个 Subagents** 参数速查、四层协同架构图、Python Hook 高危拦截与本地降噪规则、五角色物理权限矩阵。 |
+| **[《多 AI 角色组团协同开发指南（1 PO + 4 Agents）》](./README_TEAM.md)** | 为什么多 AI 协作必须物理分权、`@Tech-Lead / @Developer / @Ops / @QA` 跨服务器接力时序图、`agent-hub` 零询问初始化与 **16 个团队角色专用插件**安装指南。 |
+| **[《参与贡献与构建指南 (`CONTRIBUTING.md`)》](./CONTRIBUTING.md)** | 单核源码 `core/gzdc-sdlc/` 如何零依赖一键编译出 20 个插件包，以及如何运行全套单元测试提交 PR。 |
+| **[《版本更新日志 (`CHANGELOG.md`)》](./CHANGELOG.md)** | 历次版本演进与特性变更记录。 |
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源，欢迎 Star、Fork 与提交 Issue / PR！

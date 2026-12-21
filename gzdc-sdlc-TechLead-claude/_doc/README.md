@@ -15,7 +15,7 @@
 - **非启用仓库静默待命**：全局安装本插件后，在没有 `_sdlc/` 的普通/临时项目中保持静默待命，绝不阻断常规编码。
 - **零形式主义文档**：砍掉架构图、部署架构图、UI 规范文档、审查报告目录等一切冗余产物，只管研发最核心的三件事——**计划 (`scrum/`)**、**完整功能基线离线纯 HTML 原型与默认免出按需流程图 (`design/`)**、**数据与分环境基础设施部署 (`deploy/`)**。
 - **Scrum 双后端（本地文件 vs Outline 云端 MCP）**：初始化时询问用户使用本地 `_sdlc/scrum/` 还是团队自建/云端 **Outline**（`https://github.com/outline/outline`，自动配置 `.mcp.json` 并加 `.gitignore`）；本地起步的项目后期也可随时通过 `/gzdc-sdlc-techlead-claude:gzdc-sdlc-migrate-outline` 一键迁移上云。
-- **交互确认与存量老项目双模接入**：初始化前先盘点并向用户确认不确定元数据；老项目询问用户选择**迁移至 `_sdlc/` 标准结构（`migrate` 并同步全仓引用）**或**通过 `_ref.md` 原位引用（`external_ref`）**。
+- **代码自动识别、老项目统一迁入与 `agent-hub` 零询问初始化**：自动扫描代码识别子项目、前端属性（`has_ui`）与数据库实例（冻结目录仅以根目录 `AGENTS.md` 声明为准）；老项目存量数据库脚本、部署脚本与静态原型统一物理迁入 `_sdlc/` 标准结构、同步更新全仓引用并强制汇报 `原路径 -> _sdlc 新路径` 清单；`agent-hub`（`.role.*.md`）团队环境 100% 零询问自动初始化，个人 `solo` 模式仅一次确认未指定配置。
 
 ---
 
@@ -34,7 +34,7 @@ flowchart TD
     end
 
     subgraph L2["第 2 层：按角色装配的 SOP 技能 / 命令 (skills/)"]
-        S1["gzdc-sdlc-init<br/>前置确认 Git 分支、本机 Web Server 目录+域名前缀、环境与 IP"]
+        S1["gzdc-sdlc-init<br/>代码自动识别 · agent-hub 零询问 / solo 一次确认 · 存量统一迁入 _sdlc/"]
         S7["gzdc-sdlc-migrate-outline<br/>本地 Scrum 一键无损迁移至 Outline MCP"]
         S2["gzdc-sdlc-scrum<br/>切 {x.y.z} 分支 · ../.WorkTree 任务开发与合并清理 · 8 列 4 类型 7 态 Scrum"]
         S3["gzdc-sdlc-design<br/>完整基线 file:// 原型 (同步本机目录并发域名前缀网址) ↔ 按需流程图"]
@@ -46,7 +46,7 @@ flowchart TD
     end
 
     subgraph L3["第 3 层：3 个专职子智能体 (agents/)"]
-        A1["gzdc-project-onboarder<br/>两阶段管家：discover 盘点 + apply 标准迁移或 _ref.md"]
+        A1["gzdc-project-onboarder<br/>两阶段管家：discover 只读盘点 + apply 统一迁入 _sdlc/ 并汇报迁移路径"]
         A2["gzdc-deliverable-auditor<br/>4 项只读交付审计 (含双源一致性与无库免检)"]
         A3["gzdc-release-gatekeeper<br/>发版前 Go/No-Go 与上线后收口守门官"]
     end

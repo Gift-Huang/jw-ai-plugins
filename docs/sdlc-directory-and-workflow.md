@@ -1,0 +1,177 @@
+# `_sdlc/` 极简三域规范与全流程机制详解
+
+[← 返回项目主页 (`README.md`)](../README.md) · [命令大全与 Hook 安全门禁 →](./commands-and-architecture.md) · [多 AI 角色组团指南 →](../README_TEAM.md)
+
+本文档详细介绍 `GZDC SDLC` 插件在业务项目中维护的 **`_sdlc/` 极简目录结构**、**老项目自动识别与无损迁入机制**，以及**从需求、原型、隔离编码、存量数据预检部署、QA 缺陷闭环到上线归档**的完整工程细则。
+
+---
+
+## 一、`_sdlc/` 极简三域目录结构与配置说明
+
+启用本插件后，项目根目录只维护一个极简的 **`_sdlc/`** 目录，砍掉冗余的形式主义文档目录（不在 `_sdlc/` 内建架构图、部署说明文档或冗长测试报告目录），仅聚焦研发交付最核心的三件事：**迭代计划 (`scrum/`)**、**产品原型 (`design/`)**、**数据库与环境部署 (`deploy/`)**。
+
+```text
+../.WorkTree/<项目目录名>/<TaskID>/          # 【启用 Git 时】项目同级 Task 隔离开发 worktree（合并回版本分支后即刻删除）
+<你的项目根目录>/
+└── _sdlc/
+    ├── README.md                            # 【唯一事实源】项目画像、Git 开发分支、原型目录与域名前缀、子项目矩阵、环境与 IP 表、托管模式
+    ├── manifest.json                        # 【机器门禁配置】基准版本 / 活跃端 / full 保护路径 / 冻结路径 / git / designPreview / environments
+    │
+    ├── scrum/                               # 1. 迭代管理（本地模式结构如下；若选 Outline 云端模式则仅放唯一一个 _ref.md）
+    │   ├── README.md                        #    迭代路线图总表（对应 Outline「迭代管理」）
+    │   ├── backlog.md                       #    未排期需求池 ({短码}-BL-0001，状态：📥 待排期)
+    │   ├── sprint0.1.0.md                   #    当前活跃迭代（纯数字 {x.y.z}，固定 8 列 · 4 类任务 · 7 态流转，Task ID 终身锁定）
+    │   └── completed/                       #    已上线历史迭代归档
+    │
+    ├── design/                              # 2. 产品原型与按需流程图（100% 兼容 file:// 本地双击直开，零后端依赖）
+    │   └── <前端子项目>/
+    │       ├── index.html                   #    完整存量功能基线 + 增量静态交互原型（高复杂功能局部容器内就近跳 ./flow-*.html）
+    │       └── flow-checkout.html           #    （默认免出，仅高复杂拓扑按需产出）业务流程图 HTML（锚点原位返回 ./index.html#checkout）
+    │
+    └── deploy/                              # 3. 部署管理（仅分 db 数据脚本 + infra 基础设施两块）
+        ├── db/<db_id>/                      #    默认 main/（无数据库项目记 none，不建此目录）
+        │   ├── full/                        #    已上线生产全量基线（full_01_DDL.sql + full_02_Seed_{env}.sql，研发期物理禁改）
+        │   └── delta/0.1.0/                 #    本迭代增量脚本（01_DDL / 通用或分环境 02_Seed / 03_Data 存量迁移修补）
+        └── infra/
+            ├── dockerfiles/                 #    跨环境共用镜像构建：<子项目>.Dockerfile
+            ├── local/                       #    （按实际拥有环境建，不强求全套）本地开发联调编排（如 docker-compose.yml）
+            ├── dev/                         #    （按需）开发环境部署脚本与配置
+            ├── test/                        #    （按需）测试环境部署脚本与配置
+            ├── uat/                         #    （按需）UAT 预发验收环境部署脚本与配置
+            └── prd/                         #    生产环境部署配置（如 Compose / K8s 清单，按需启用 full/ + delta/{x.y.z}/ 双轨）
+```
+
+### `_sdlc/manifest.json` 极简配置示例
+
+详细项目画像以 `_sdlc/README.md` 为唯一人工可读事实源（单体根项目 `path` 记 `"."`，多子项目 Monorepo 按子目录登记）；`manifest.json` 仅保留供 Python Hook 与自动化流程读取的核心字段：
+
+```json
+{
+  "currentVersion": "0.1.0",
+  "activeSubprojects": ["server", "web"],
+  "protectedFullPaths": ["_sdlc/deploy/**/full/"],
+  "frozenPaths": ["legacy-app/"],
+  "git": {
+    "enabled": true,
+    "devBranch": "dev",
+    "worktreeRoot": "../.WorkTree"
+  },
+  "designPreview": {
+    "targetDir": "/var/www/html/prototypes/my-app",
+    "domainPrefix": "https://proto.example.com/my-app"
+  },
+  "environments": {
+    "dev": "192.168.1.10",
+    "uat": "192.168.1.11",
+    "prd": "k8s:prd-cluster"
+  }
+}
+```
+
+> **防脑裂原则（`_ref.md`）**：凡采用云端或外部托管的节点（例如 Scrum 选择 Outline 云端模式），本地对应目录仅放置唯一一个 `_ref.md` 指针文件，Hook 物理拦截在该目录内双写实体 Markdown 文件。
+
+---
+
+## 二、新项目初始化与老项目无损接入（`gzdc-sdlc-init`）
+
+无论全新空项目、单体仓库还是多子项目（Monorepo）存量老仓库，执行 `/gzdc-sdlc-init` 均可一键接入：
+
+1. **代码自动扫描识别（零多余追问）**：
+   - **子项目、前端属性与数据库自动识别**：AI 自动扫描仓库目录、包配置（`package.json` / `pyproject.toml` / `go.mod` / `pom.xml` 等）、前端视图与数据库连接/SQL，自动判定单体或子项目清单、各端 `has_ui` 属性以及数据库实例（`main` 或无库 `none`），无需人工逐项回答。
+   - **冻结目录（`inactive`）精确识别**：仅以仓库根目录 `AGENTS.md` 中明确声明的冻结/废弃目录为准（未声明的一律视为 `active`，不猜测追问）；一旦登记为 `inactive`（写入 `frozenPaths`），Hook 全局禁止 AI 偷读、检索或修改其中代码。
+2. **存量老项目统一物理迁入 `_sdlc/` + 强制汇报迁移清单**：
+   - 若老仓库已有散落的 SQL 脚本（`db/`、`sql/`、`migrations/`）、部署配置（`Dockerfile`、`docker-compose*`、`k8s/`、`deploy/`）或静态 HTML 原型，专职子智能体 `gzdc-project-onboarder` 会先只读盘点引用链路，再统一迁入 `_sdlc/` 标准目录（Git 仓库优先用 `git mv` 保留历史），并**全仓同步更新 Compose、CI、Makefile、脚本与文档中的路径引用**。
+   - **透明可追溯**：凡实际发生了存量数据库脚本、部署脚本或原型文件的迁移，初始化完成回复中**必列出完整的 `原路径 -> _sdlc 新路径` 对照表以及已同步更新引用的文件清单**。
+3. **两种环境下的确认策略**：
+   - **个人电脑 `solo` 模式**：仅对当前对话未指定的 5 项基础设施参数（是否启用 Git 与 `devBranch`、3 字母项目短码、原型预览本机目录 `targetDir` 与域名前缀 `domainPrefix`、起始版本与实际部署环境及 IP、Scrum 选本地还是 Outline）集中询问确认一次。
+   - **`agent-hub` 多角色团队环境（存在 `.role.*.md`）**：直接读取 `.role.tech-lead.md` 中预配下发的全部元数据，**100% 零询问自动完成初始化（或首次提业务需求时自动先行初始化）**并推送 `<devBranch>`。
+
+---
+
+## 三、迭代管理：Task-First、4 类任务、7 态闭环与双后端
+
+### 1. 本地 Markdown 与 Outline 云端双后端
+- **本地模式**：在 `_sdlc/scrum/` 维护 `README.md`、`backlog.md`、`sprint{x.y.z}.md` 与 `completed/`，开箱即用。
+- **Outline 云端模式**：对接团队自建或云端 [Outline](https://github.com/outline/outline) MCP，自动创建 `迭代管理` › `Backlog` / `sprint{x.y.z}` / `completed` 标准文档树（API Token 自动写入本地 git-ignored MCP 配置文件，绝不入库）。本地起步的项目后续也可随时通过 `/gzdc-sdlc-migrate-outline` 一键无损迁移上云。
+
+### 2. 固定 8 列契约与 4 类差异化「实施详情」
+改任何业务代码前，当前活跃 `sprint{x.y.z}` 必须存在对应任务行（固定 8 列：`任务ID | 类型 | 任务名称 | 子项目 | 功能模块 | 优先级 | 状态 | 实施详情`），且技术/实施方案经用户（PO）确认后按第 2 列「类型」锁死第 8 列「实施详情」：
+- **`✨ 需求` / `🔧 优化`**：写明原型路径（或免出说明）、接口/数据模型契约、代码改动落点与验收标准；
+- **`🐛 缺陷`**：写明关联原任务 ID + 复现路径、精确到 `文件:行号` 的根因、修复影响面与回归验证点（默认免出原型）；
+- **`🛡️ 安全`**：写明风险威胁面、脱敏触发路径、加固与权限边界，以及**正向业务通行 + 负向越权/攻击阻断**双重验证要求。
+
+> **启动整 Sprint 开发全量预检门禁**：当用户/PO 指令“开始开发当前 Sprint”时，AI（`solo` 或 `@Tech-Lead`）必先拉取最新 `sprint{x.y.z}` 逐条检查全部 Tasks 是否均已锁死第 8 列「实施详情」。若发现他人后续补录了尚无「实施详情」的裸单，必须先与用户确认原型和技术细节并补齐锁死后，方可进入编码或派单。
+
+### 3. Sprint 任务 7 态流转闭环
+
+```mermaid
+flowchart LR
+    BL["📥 待排期 (仅 Backlog)"] -->|"排入 Sprint 锁死实施方案"| TODO["⚪ 待开始"]
+    TODO -->|"建 .WorkTree 开始编码"| WIP["🟡 进行中"]
+    WIP -->|"自测全绿 + 交付物审计通过"| READY["🔵 待验收"]
+    READY -->|"Ops 部署后 QA 实测无问题（或仅小问题）"| PASS["✅ 通过"]
+    READY -->|"Ops 部署后 QA 检出严重缺陷"| FAIL["❌ 未通过"]
+    FAIL -->|"修复关联 🐛 缺陷单 一并重提"| READY
+    PASS -->|"UAT/Prd 冒烟检出严重缺陷"| FAIL
+    PASS -->|"正式上线确认后归档合流"| LIVE["🟢 已上线"]
+```
+
+- 版本号统一采用纯数字 `{x.y.z}`（默认 `0.1.0`，开启下一版未指定时按十进制逢 9 进 1，如 `0.1.9` → `0.2.0`）。
+- Task ID（如 `VAI-S0.1.0-001`）一旦排入 Sprint 终身锁定不变，延期迁出亦保持原 ID。
+
+---
+
+## 四、Git 版本分支与 `../.WorkTree` 任务隔离机制
+
+- **启用 Git 时（`git.enabled: true`，默认推荐）**：
+  1. 新 Sprint 启动时，从开发基准分支 `devBranch`（如 `dev`）切出纯数字版本分支 `{x.y.z}`（如 `0.1.0`）。
+  2. 开发每个 Task 时，在项目根目录同级自动创建独立工作树 **`../.WorkTree/<项目目录名>/<TaskID>`**（例如 `git worktree add -b task/VAI-S0.1.0-001 ../.WorkTree/my-app/VAI-S0.1.0-001 0.1.0`）。
+  3. 在该 worktree 内连续完成业务代码、单元测试、`delta/` SQL 与 `infra/` 部署脚本，自测通过后合并回本地 `{x.y.z}` 版本分支，并**立即删除该 worktree 目录与临时任务分支**，保持主工作区时刻干净。
+- **不启用 Git 时（`git.enabled: false`，仅单机 `solo` 可选）**：全程直接在本地文件修改与归档，自动跳过所有 Git 分支、Worktree 与 Tag 命令。
+
+---
+
+## 五、纯 HTML 离线原型、在线预览同步与两级确认（`_sdlc/design/`）
+
+1. **100% 离线直开 + 存量完整基线先行补齐**：
+   - 所有原型（`_sdlc/design/<子项目>/index.html`）采用单文件内联 CSS/JS，浏览器双击 `file://` 即可完整交互，零后端依赖。
+   - **杜绝碎片原型**：若目标功能此前尚无原型，AI 必先从现有前端源码 1:1 逆向还原整个功能模块的完整存量基线，再在完整页面上下文中叠加本次增量交互，绝不只画一个孤立弹窗或残缺表单。
+2. **本机 Web Server 自动同步与在线预览链接**：
+   - 配置本机 Web Server 目录（`targetDir`）与访问域名前缀（`domainPrefix`）后，每次原型更新自动原地覆盖拷贝至 `<targetDir>/<子项目>/`，并直接拼接 **`<domainPrefix>/<子项目>/index.html`** 可点击预览网址发给用户/PO（纯本地双击可设为 `none`）。
+3. **两级确认分流（兼顾速度与准确性）**：
+   - **免打断直通**：既有页面上的局部调整优化（样式、文案、字段增删、UI Bug 修复）或在既有模块内新增常规 CRUD（含弹窗/抽屉/筛选）且需求明确时，同步更新原型并告知预览网址后**直接往下写代码，不暂停打断**；
+   - **前置拍板确认**：**新增独立页面**、既有页面**颠覆性大改版**、涉及**高复杂流程图 `flow-*.html`** 或交互细节有留白时，发送预览网址后暂停，等你点头确认再编码。
+4. **`flow-*.html` 默认免出与局部就近挂载**：
+   - 单向线性步骤、浅层分支、同步请求闭环与常规 CRUD **一律免出流程图**；
+   - 仅当命中深层嵌套条件（≥ 2 层耦合）、有环非线性状态机、跨窗口异步编排或高敏资损并发链路时按需产出 `flow-<topic>.html`，且跳转入口**就近挂在对应业务功能局部容器内**（不堆在全局顶栏/主菜单），支持带锚点原位回跳（`./index.html#<view>`）。
+
+---
+
+## 六、DB/Infra 双轨基线、存量数据预检、QA 缺陷闭环与上线归档
+
+### 1. 数据库与分环境基础设施双轨制（`_sdlc/deploy/`）
+- **数据库脚本（`deploy/db/<db_id>/`）**：
+  - `full/`：已上线生产全量基线（`full_01_DDL.sql` + `full_02_Seed_{env}.sql`），**研发测试期由 Hook 物理锁死禁改**；
+  - `delta/{x.y.z}/`：当前迭代增量脚本，按 `01_DDL.sql`（结构变更）→ `02_Seed[.sql|_{env}.sql]`（通用或分环境字典/种子配置）→ `03_Data[_{env}].sql]`（存量历史数据迁移/修补）三层归口，无变更不建空文件。
+- **基础设施（`deploy/infra/`）**：共用 `dockerfiles/<子项目>.Dockerfile` + 按项目实际拥有的环境子集建立 `local/`、`dev/`、`test/`、`uat/`、`prd/`（不强求全套环境），`prd` 支持按需启用 `full/ + delta/` 双轨。
+
+### 2. 部署前真实存量数据影响核查（`gzdc-sdlc-ops`）
+- 含 DB 改动的版本部署前，AI 先只读连接目标库，对比 `delta/{x.y.z}/` 与真实存量表结构及数据分布，核查是否遗漏 `03_Data` 存量迁移：
+  - **`local` / `dev` / `test` / `uat`**：免确认自动部署；若需补 `03_Data` 或部署报错，打回开发修复（多角色下连续修改 2 次仍未过则自动熔断并通知人类 PO）；
+  - **`prd` 生产环境**：**执行前强制要求用户/PO 显式确认**；一旦发现生产存量数据缺迁移或部署报错，立即停机告警人类 PO 决策，严禁擅自改动生产现场。
+
+### 3. QA 审查实测与「零冗余报告、缺陷直落 Sprint」（`gzdc-sdlc-qa`）
+- 在已部署环境上：`Dev` 执行 `git diff <devBranch>...{x.y.z}` 独立挑刺审查 + 全量功能/接口/安全正负向实测；`UAT` 与 `Prd` 执行 Smoke Test（`Prd` 严格限定为无损只读冒烟）。
+- **不出冗长验收报告**：
+  - 完全无问题 → 任务直接置为 **`✅ 通过`**；
+  - 发现**小问题**（不影响核心功能与主流程）→ 在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务（写实复现与 `文件:行号` 根因），原被测任务标为 **`✅ 通过`**；
+  - 发现**严重缺陷**（影响功能、数据准确性或安全）→ 在活跃 `sprint{x.y.z}` 新增 **`🐛 缺陷`** 任务，并将原被测任务改为 **`❌ 未通过`** 阻断发版；
+  - `Dev / UAT` 新增的所有 `🐛 缺陷` 任务均在本迭代闭环修复验过；`Prd` 冒烟异常录入缺陷单后立即通知人类 PO 决策回滚或热修。
+
+### 4. 正式上线五步收口归档（`gzdc-sdlc-archive`）
+版本确认正式上线后，一条指令自动完成全部收口并由 `gzdc-release-gatekeeper` 终审：
+1. **增量合流基线**：将 `delta/{x.y.z}/` 的 `01_DDL`、`02_Seed` 与双轨 Infra 合流写入 `full/`（`03_Data` 留档不进 `Seed`；支持临时 `_sdlc/.archive-lock` 免弹窗合流并在合流后即刻删除）；
+2. **迁出延期任务并归档 Sprint**：先将未随本版上线的延期条目保 ID 迁出，再把本版全部发布条目置为 `🟢 已上线`，将 `sprint{x.y.z}` 归档至 `completed`；
+3. **开启下一版本**：自动创建 `sprint{next}` 与空 `delta/{next}/`，同步更新 `_sdlc/README.md` 与 `manifest.json` 版本号；
+4. **Git 合流与打 Tag**（启用 Git 时）：将 `{x.y.z}` 合并回 `devBranch` → 打 `{x.y.z}` 版本 Tag → 推送远端 `devBranch` 与 Tag → 安全删除本地 `{x.y.z}` 分支；
+5. **守门官核验**：`gzdc-release-gatekeeper (post-release)` 复核输出 `ARCHIVE PASS`。

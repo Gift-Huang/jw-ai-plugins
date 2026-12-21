@@ -1,6 +1,6 @@
 # 多 AI 角色组团协同开发指南（`1 Human PO + 4 Agents`）
 
-[← 返回个人开发版主页（`README.md`）](./README.md)
+[← 返回个人开发版主页（`README.md`）](./README.md) · [`_sdlc/` 规范与工作流详解](./docs/sdlc-directory-and-workflow.md) · [命令大全与 Hook 门禁详解](./docs/commands-and-architecture.md)
 
 本文档专门面向**「多 AI 机器人组团协同开发」**情景（例如在飞书群 / 企微群 / Slack 或多服务器终端中，由 **1 名人类产品负责人 + 4 个专职 AI 角色** 协同完成软件研发、多环境部署与质量验收全生命周期）。
 
@@ -17,9 +17,9 @@
 | 群内角色 | 合并承担的岗位 | 推荐 CLI 选型 | 内置组件（最小权限裁剪） | Python Hook 物理硬门禁（代码级防越权） |
 | :--- | :--- | :--- | :--- | :--- |
 | **人类 (你)**<br/>`Product Owner` | 产品负责人 / 业务决策人 | 人类群主 | — | **掌舵与拍板**：决定做什么、拍板原型与技术方案取舍、批准 `Prd` 生产部署与上线归档、裁决生产异常或连续未收敛熔断 |
-| **`@Tech-Lead`**<br/>`TechLead` 插件 | 技术 Leader（主要负责产品原型与技术方案设计） | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；负责确认 `devBranch`、本机 Web Server 目录与域名前缀、环境与 IP 清单，设计产品原型与技术方案获 PO 确认后派单，及上线确认后归档合流） |
+| **`@Tech-Lead`**<br/>`TechLead` 插件 | 技术 Leader（主要负责产品原型与技术方案设计） | `agy` *(推荐长上下文理解与方案规划)* | **5 Skills + 3 Subagents**<br/>`init` · `migrate-outline` · `design` · `scrum` · `archive` | **硬门禁禁止修改业务源码/单测、禁建 `.WorkTree`、禁执行 `prd` 部署**（允许维护 `_sdlc/` 治理契约与 HTML 原型、`doc/` 架构文档、`README*.md`；在 `agent-hub` `.role.tech-lead.md` 环境下支持 **100% 零询问自动初始化**并将老项目存量脚本统一迁入 `_sdlc/` 汇报迁移路径；负责产品原型与技术方案设计获 PO 确认后派单，及上线确认后归档合流） |
 | **`@Developer`**<br/>`Developer` 插件 | 全栈程序员 + 单元测试与部署/SQL 脚本开发者 | `agy` / `codex` / `claude` / `qwen` | **3 Skills + 1 Subagent**<br/>`scrum` · `db` · `infra` + `deliverable-auditor` | **硬门禁禁止篡改 `_sdlc/design/` 原型、`manifest.json`、`_sdlc/README.md`、`full/` 基线、强推共享分支及执行 `prd` 部署**；严禁越权将任务自评为 `✅ 通过` |
-| **`@Ops`**<br/>`Ops` 插件 | 多环境部署执行员 + 数据库存量影响核查员 | `codex` / `qwen` / `agy` / `claude` | **1 Skill + 1 Subagent**<br/>`ops` + `release-gatekeeper` | **仓库全部业务代码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/`）100% 硬门禁只读**（仅允许写本机 CLI 配置目录装配 SSH/DB/K8s MCP 与 `/tmp/`）；`local/dev/uat` 免确认自动部署（需补 `03_Data` 或报错打回开发，连续 2 次未过熔断通知 PO）；**`prd` 部署强制要求 PO 确认**（`prd` 缺迁移或报错立即中断通知 PO） |
+| **`@Ops`**<br/>`Ops` 插件 | 多环境部署执行员 + 数据库存量影响核查员 | `codex` / `qwen` / `agy` / `claude` | **1 Skill + 1 Subagent**<br/>`ops` + `release-gatekeeper` | **仓库全部业务代码与 `_sdlc/`（含 `sprint*.md`、`design/`、`deploy/`）100% 硬门禁只读**（仅允许写本机 CLI 配置目录装配 SSH/DB/K8s MCP 与 `/tmp/`）；`local/dev/test/uat` 免确认自动部署（需补 `03_Data` 或报错打回开发，连续 2 次未过熔断通知 PO）；**`prd` 部署强制要求 PO 确认**（`prd` 缺迁移或报错立即中断通知 PO） |
 | **`@QA`**<br/>`QA` 插件 | Code Reviewer + 测试工程师 + UAT/Prd Smoke Tester | `codex` *(建议与开发异构，交叉挑刺找 Bug)* | **1 Skill + 2 Subagents**<br/>`qa` + `deliverable-auditor` · `release-gatekeeper` | **业务源码、开发单测、`design/`、`deploy/` 部署与 DB 脚本全局强制只读，禁执行 `prd` 部署**；不出冗余报告，仅允许更新 `sprint*.md`（标 `✅ 通过` / `❌ 未通过` 及新增 `🐛 缺陷` 任务）、在 `e2e/`/`qa/`/`test-results/` 写独立黑盒测试脚本及配本机 CLI 目录 |
 
 > **全局防越狱自保护**：所有非 `solo` 团队角色一律由 Hook 硬拦截修改 `.role.*.md` 角色身份锚点、`hooks.json` 及 `gzdc-sdlc*` 门禁脚本自身。
@@ -38,10 +38,11 @@
 ## 二、跨服务器（多机器）`Dev → Ops → QA → UAT/Prd → Tech-Lead` 接力工作流
 
 4 个角色通常部署在**不同的电脑或独立服务器**上，通过**远端 Git 仓库（`origin`）**（及可选的 Outline MCP）共享同一个项目 `_sdlc/` 三域目录：
+- **`agent-hub` 零询问自动初始化与存量统一迁入**：当工作区存在 `agent-hub` 下发的角色锚点 `.role.tech-lead.md` 且尚无 `_sdlc/` 时，PO 发送初始化指令或首次提出业务需求，`@Tech-Lead` 直接读取 `.role.tech-lead.md` 预配元数据并自动扫描代码识别子项目与数据库，**100% 零询问完成 `_sdlc/` 初始化**（老项目存量 SQL、部署脚本与静态原型统一物理迁入 `_sdlc/`、同步更新全仓引用并在回复中列出 `原路径 -> _sdlc 新路径` 清单）后推送 `<devBranch>`。
 - **`@Tech-Lead` 启动 Sprint 全量 Tasks 预检（防他人补录裸单直接开写）**：每当 PO 让开始开发 Sprint 时，`@Tech-Lead` 必先全量检查 `sprint{x.y.z}` 的全部 Tasks 是否均已有完整第 8 列「实施详情」；若有后面其他人直接添加、尚未写「实施详情」的 Task，必须先与 PO 确认原型与技术细节并全部锁死后，才 `git push` 派单给 `@Developer`（`@Developer` 领单若发现漏网空详情裸单也会暂停退回 `@Tech-Lead`）。
 - **`.WorkTree` 仅在 `@Developer` 所在服务器本机存在**：`@Developer` 在本机 `../.WorkTree/<repo>/<TaskID>` 完成 Task 开发后，合并回本机 `{x.y.z}` 分支、删除本机 worktree，置为 `🔵 待验收` 并 `git push origin {x.y.z}` 转交 `@Ops`。
 - **防卡旧版本分支三步同步**：`@Developer`、`@Ops` 与 `@QA` 每次动作前必先 `git fetch origin --prune --tags` 并拉取 `<devBranch>` 读取最新真实 `currentVersion`（顺手 `git branch -d` 清理本机已归档旧分支），再检出 `origin/{x.y.z}`。
-- **`@Ops` 存量数据预检与 2 次熔断**：`@Ops` 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据。`local / dev / uat` 免确认自动部署——若需补充/修补 `03_Data` 或部署脚本报错，不写 Sprint 任务直接通知 `@Developer` 修复（`@Developer` 修改 2 次仍未通过则中断部署并通知 PO）；`prd` 必须获 PO 显式确认，且一旦发现 `prd` 存量数据仍需补 `03_Data` 或部署报错，立即中断并通知 PO 决策。
+- **`@Ops` 存量数据预检与 2 次熔断**：`@Ops` 部署前只读对比 `delta/{x.y.z}/` 与目标库真实存量数据。`local / dev / test / uat` 免确认自动部署——若需补充/修补 `03_Data` 或部署脚本报错，不写 Sprint 任务直接通知 `@Developer` 修复（`@Developer` 修改 2 次仍未通过则中断部署并通知 PO）；`prd` 必须获 PO 显式确认，且一旦发现 `prd` 存量数据仍需补 `03_Data` 或部署报错，立即中断并通知 PO 决策。
 - **`@QA` 缺陷直落 Sprint 与 `✅ 通过 / ❌ 未通过` 7 态闭环**：`@QA` 不出冗长二合一报告——无问题直接置为 `✅ 通过`；发现问题直接在活跃 `sprint{x.y.z}` 新增 `🐛 缺陷` 任务（严重缺陷将原被测任务置为 `❌ 未通过`，小问题将原被测任务置为 `✅ 通过`），在 `Dev/UAT` 阶段严重与小问题均自动派给 `@Developer` 本迭代立即修复（严重缺陷修复重提时连同原 `❌ 未通过` 任务一并置回 `🔵 待验收`）；`Prd` 无损只读 Smoke Test 发现异常录入缺陷单后立即告警 PO 决策。
 
 ```mermaid

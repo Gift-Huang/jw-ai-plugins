@@ -14,19 +14,20 @@ sequenceDiagram
     participant Main as 主 Agent (8 条铁律 + 按角色裁剪 Skills)
     participant Sub as 专职 Subagents (接入 / 审计 / 守门)
 
-    Note over User,Sub: 阶段 1：前置询问确认（含 Git 开发分支 devBranch） + 三域初始化 / 老项目接入
+    Note over User,Sub: 阶段 1：代码自动识别 + 三域初始化 / 老项目统一迁入 _sdlc/
     Hook->>Main: SessionStart 注入版本、冻结路径、活跃 sprint 及按角色分权的 Git 状态
     User->>Main: "按 gzdc-sdlc 极简规范初始化或接入当前项目"
-    alt 全新项目
-        Main->>User: 询问确认是否启用 Git 与开发分支 devBranch + 本机 Web Server 目录与域名前缀 + 实际环境与 IP + Scrum 选 Outline 还是本地
+    Main->>Main: 自动扫描代码识别子项目、has_ui、数据库实例与 AGENTS.md 冻结目录
+    alt agent-hub 团队环境（存在 .role.*.md）
+        Main->>Main: 读取 .role.*.md 预配参数，100% 零询问直通初始化（老项目调 onboarder 统一迁入 _sdlc/ 并汇报 原路径 -> _sdlc 新路径）并推送 devBranch
+    else 个人 solo 模式（全新或已有项目）
+        opt 已有老项目含存量 SQL / 部署脚本 / 原型
+            Main->>Sub: 调用 gzdc-project-onboarder (discover 只读盘点存量资产与全仓引用脚本)
+            Sub-->>Main: 返回存量资产与引用清单
+        end
+        Main->>User: 仅对未指定的 devBranch + 短码 + 本机 Web Server 目录与域名前缀 + 实际环境与 IP + Scrum 后端集中确认一次
         User-->>Main: 确认参数（若不启用 Git 则记 git.enabled: false 仅改本地文件）
-        Main->>Main: gzdc-sdlc-init 按确认参数配置 Git 分支并建 _sdlc/
-    else 已有项目
-        Main->>Sub: 调用 gzdc-project-onboarder (discover 只读盘点 Git 分支、存量资产与引用脚本)
-        Sub-->>Main: 返回推断参数、Git 分支状态、存量资产与迁移影响面
-        Main->>User: 询问确认开发分支 devBranch + 本机 Web Server 目录与域名前缀 + 未知环境与 IP + Scrum 选 Outline/本地 + 存量资产选 migrate 或 _ref.md
-        User-->>Main: 确认参数与模式
-        Main->>Sub: 调用 gzdc-project-onboarder (apply 执行标准迁移或建 _ref.md，落盘 Git 与 Scrum 配置)
+        Main->>Sub: 生成 _sdlc/（老项目由 onboarder apply 统一物理迁入 _sdlc/、更新全仓引用并向用户汇报 原路径 -> _sdlc 新路径 清单）
     end
 
     Note over User,Sub: 阶段 2：从 devBranch 切出版本分支 {x.y.z}、锁死第 8 列「实施详情」与 HTML 原型
@@ -60,7 +61,7 @@ sequenceDiagram
 
 ## 常用一键对话 Prompt
 
-1. **初始化 / 老项目接入（自动询问参数、是否用 Outline 及是否迁移）**：
+1. **初始化 / 老项目接入（自动识别代码子项目与数据库，存量脚本统一迁入 `_sdlc/` 并汇报迁移路径）**：
    > `按 gzdc-sdlc 极简规范初始化或接入当前项目的 _sdlc 目录`
 2. **后期将本地 Scrum 一键迁移至 Outline**：
    > `/gzdc-sdlc-ops-claude:gzdc-sdlc-migrate-outline`（或：`把当前项目的本地 _sdlc/scrum 迁移到 Outline`）
